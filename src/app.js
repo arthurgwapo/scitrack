@@ -210,15 +210,6 @@ function barMini(n, d) {
 function tile(o) {
   return `<div class="tile${o.hero ? ' hero' : ''}"><div class="tile-l">${esc(o.label)}</div>${o.hero ? `<div class="hero-row"><div class="tile-v">${o.value}</div>${o.spark || ''}</div>` : `<div class="tile-v">${o.value}</div>`}${o.sub ? `<div class="tile-s">${o.sub}</div>` : ''}${o.sub2 ? `<div class="tile-s">${o.sub2}</div>` : ''}</div>`;
 }
-function heroTile(label, cur, prev, prevLbl, target, sparkVals) {
-  return tile({
-    hero: true, label,
-    value: cur ? pctS(cur.mps) : '—',
-    spark: spark(sparkVals),
-    sub: cur ? `${chip(cur.mps)} ${deltaHtml(cur, prev, prevLbl)}` : '<span class="muted">No results submitted for this quarter yet</span>',
-    sub2: cur ? targetHtml(cur.mps, target) : ''
-  });
-}
 function spark(values) {
   const v = (values || []).map((x) => (Number.isFinite(x) ? x : null));
   const f = v.filter((x) => x != null);
@@ -233,7 +224,7 @@ function spark(values) {
 function panel(id, title, sub, chartHtml, tableHtml, opts) {
   opts = opts || {};
   const showTable = !!(tableHtml && UI.tables[id]);
-  const toggle = tableHtml ? `<button type="button" class="btn-ghost btn-sm" data-action="table-toggle" data-panel="${id}" aria-pressed="${showTable}">${showTable ? 'Show chart' : 'Show table'}</button>` : '';
+  const toggle = tableHtml ? `<button type="button" class="link-btn small" data-action="table-toggle" data-panel="${id}" aria-pressed="${showTable}">${showTable ? 'Chart' : 'Table'}</button>` : '';
   return `<section class="panel${opts.wide ? ' wide' : ''}" aria-labelledby="${id}-h"><div class="panel-hd"><div><h2 id="${id}-h">${esc(title)}</h2>${sub ? `<p class="panel-sub">${sub}</p>` : ''}</div>${toggle}</div>${showTable ? tableHtml : chartHtml}${opts.foot ? `<p class="panel-ft">${opts.foot}</p>` : ''}</section>`;
 }
 function table(cols, rows, opts) {
@@ -453,7 +444,7 @@ function viewDashboard() {
       scopeHtml = `<label class="fld-inline" for="f-teacher"><span class="sr-only">Teacher</span><select id="f-teacher" data-filter="teacher">${c.all ? teacherOptions(I, null, UI.teacher) : teacherOptions(I, c.school && c.school.id, UI.teacher)}</select></label>`;
     }
   }
-  const levelTabs = levels.length > 1 ? `<div class="seg-ctl" role="group" aria-label="Dashboard level">${levels.map((l) => `<button type="button" class="${UI.level === l ? 'on' : ''}" aria-pressed="${UI.level === l}" data-action="level" data-level="${l}">${LEVEL_LABEL[l]}</button>`).join('')}</div>` : `<span class="eyebrow" style="margin:0">My dashboard</span>`;
+  const levelTabs = levels.length > 1 ? `<div class="seg-ctl" role="group" aria-label="Dashboard level">${levels.map((l) => `<button type="button" class="${UI.level === l ? 'on' : ''}" aria-pressed="${UI.level === l}" data-action="level" data-level="${l}">${LEVEL_LABEL[l]}</button>`).join('')}</div>` : '';
   const period = selectHtml('f-sy', 'sy', I.sys.map((s) => [s, syLabel(s)]), sy, 'School year', true) + selectHtml('f-q', 'q', [1, 2, 3, 4].map((n) => [n, 'Quarter ' + n]), q, 'Quarter', true);
   const filters = `<div class="filters">${levelTabs}<div class="filters-r">${scopeHtml}${period}</div></div>`;
   let body = '', title = '', eyebrow = '';
@@ -461,7 +452,7 @@ function viewDashboard() {
   else if (UI.level === 'school') { const s = I.schoolById.get(UI.school); title = s ? s.name : 'School'; eyebrow = s ? `School ID ${s.id}${s.district ? ' · ' + s.district : ''}` : ''; body = dashSchool(sy, q, c, s); }
   else if (UI.level === 'grade') { title = UI.grade ? `Grade ${UI.grade}` : 'Grade level'; eyebrow = c.all ? 'All schools' : (c.school ? c.school.name : ''); body = UI.grade ? dashGrade(sy, q, c, +UI.grade) : emptyChart('No classes yet.'); }
   else { const t = I.teacherById.get(UI.teacher); title = t ? t.name : 'Teacher'; eyebrow = t ? `${t.position || 'Teacher'} · ${(I.schoolById.get(t.school_id) || {}).name || ''}` : ''; body = t ? dashTeacher(sy, q, c, t) : emptyChart('No teacher selected.'); }
-  return pageHead(title, `${esc(periodLabel(sy, q))} · Target MPS ${fmt0(st.target)}%`, eyebrow) + filters + body;
+  return pageHead(title, `${esc(periodLabel(sy, q))} · Target MPS ${fmt0(st.target)}%`, eyebrow) + setupChecklist() + filters + body;
 }
 function curPeriod() {
   const st = settings(), I = idx();
@@ -470,6 +461,35 @@ function curPeriod() {
   return { sy, q };
 }
 function prevLabel(sy, q) { const [ps, pq] = prevPeriod(sy, q); return ps === sy ? `Q${pq}` : `Q${pq} ${syShort(ps)}`; }
+
+function attention(items) {
+  const list = items.filter(Boolean);
+  if (!list.length) return '';
+  const icon = { crit: '▼', warn: '●', good: '✓', info: '•' };
+  return `<section class="card attn" aria-labelledby="attn-h"><h2 id="attn-h">Needs attention</h2><ul>${list.map((it) => `<li class="attn-i ${it.tone}"><span class="attn-ic" aria-hidden="true">${icon[it.tone] || '•'}</span><div class="attn-t"><p>${it.html}</p>${it.action || ''}</div></li>`).join('')}</ul></section>`;
+}
+function heroCard(label, cur, prev, prevLbl, target, sparkVals, foot) {
+  const body = cur
+    ? `<div class="hero-s">${chip(cur.mps)}</div><div class="hero-s">${deltaHtml(cur, prev, prevLbl)}</div><div class="hero-s">${targetHtml(cur.mps, target)}</div>`
+    : '<p class="muted" style="margin:0">No results submitted for this quarter yet.</p>';
+  return `<section class="card hero-card" aria-label="${esc(label)}"><div class="hero-top"><div><p class="lbl">${esc(label)}</p><p class="hero-v">${cur ? pctS(cur.mps) : '—'}</p></div>${spark(sparkVals)}</div>${body}${foot ? `<p class="hero-f">${foot}</p>` : ''}</section>`;
+}
+const summary = (hero, items) => `<div class="summary">${hero}${attention(items)}</div>`;
+function lmcAttn(rs) {
+  const top = lmcTop(rs, 1)[0];
+  if (!top) return null;
+  const of = rs.filter((r) => r.grade === top.grade).length;
+  return { tone: 'info', html: `Most reported weak competency: <b>${esc(top.name)}</b> (Grade ${top.grade}, ${top.count} of ${of} sections, ${fmt1(top.avg)}% correct).` };
+}
+function missingAttn(missingN, totalN, q, action, where) {
+  if (!totalN) return null;
+  if (!missingN) return { tone: 'good', html: `Every class has submitted its Q${q} result.` };
+  return { tone: 'warn', html: `<b>${plural(missingN, 'class', 'classes')}</b> ${missingN === 1 ? "hasn't" : "haven't"} submitted Q${q}${where ? `, most at ${esc(where)}` : ''}.`, action };
+}
+const followBtn = (school, label) => `<button type="button" class="link-btn" data-action="follow-up" data-school="${esc(school)}">${esc(label || 'See missing classes')}</button>`;
+const belowAttn = (n, of, unit, target, names) => (of ? (n
+  ? { tone: 'crit', html: `<b>${n} of ${plural(of, unit)}</b> ${n === 1 ? 'is' : 'are'} below the ${fmt0(target)}% target${names ? ': ' + names : ''}.` }
+  : { tone: 'good', html: `All ${plural(of, unit)} are at or above the ${fmt0(target)}% target.` }) : null);
 
 function dashDivision(sy, q) {
   const I = idx(), st = settings(), all = () => true;
@@ -481,14 +501,17 @@ function dashDivision(sy, q) {
     return { s, p: pool(rs.filter((r) => r.school_id === s.id)), exp: sc.length, sub: sc.filter((x) => done.has(x.id)).length };
   });
   const scored = sRows.filter((x) => x.p);
-  const below = scored.filter((x) => x.p.mps < st.target).length;
+  const below = scored.filter((x) => x.p.mps < st.target).sort((a, b) => a.p.mps - b.p.mps);
   const periods = periodsUpTo(sy, q, 8);
-  const tiles = `<div class="tiles">
-    ${heroTile('Division MPS', cur, prev, prevLabel(sy, q), st.target, trendValues(all, periods))}
-    ${tile({ label: 'Submissions', value: `${done.size} <small>of ${cls.length} classes</small>`, sub: barMini(done.size, cls.length), sub2: `<span class="muted">${cls.length ? Math.round(done.size / cls.length * 100) : 0}% submitted for Q${q}</span>` })}
-    ${tile({ label: 'Schools below target', value: `${below} <small>of ${scored.length} reporting</small>`, sub: `<span class="muted">Target MPS ${fmt0(st.target)}%</span>` })}
-    ${tile({ label: 'Learners assessed', value: intS(cur ? cur.takers : 0), sub: `<span class="muted">${plural(rs.length, 'section')} reporting</span>` })}
-  </div>`;
+  const worst = sRows.slice().sort((a, b) => (b.exp - b.sub) - (a.exp - a.sub))[0];
+  const tTotal = I.teachers.length, outN = I.teachers.filter((t) => t.specialization === 'Non-science major').length;
+  const items = [
+    belowAttn(below.length, scored.length, 'school', st.target, below.slice(0, 3).map((x) => esc(shortName(x.s.name))).join(', ') + (below.length > 3 ? ' and others' : '')),
+    missingAttn(cls.length - done.size, cls.length, q, followBtn('all'), worst && worst.exp > worst.sub ? `${shortName(worst.s.name)} (${worst.exp - worst.sub})` : ''),
+    lmcAttn(rs),
+    tTotal && outN ? { tone: 'info', html: `<b>${outN} of ${tTotal} teachers</b> teach science without a science specialization.` } : null
+  ];
+  const hero = heroCard('Division MPS', cur, prev, prevLabel(sy, q), st.target, trendValues(all, periods), cur ? `${intS(cur.takers)} learners in ${plural(rs.length, 'section')} · ${done.size} of ${cls.length} classes submitted` : '');
 
   const sorted = sRows.slice().sort((a, b) => (b.p ? b.p.mps : -1) - (a.p ? a.p.mps : -1));
   const schoolChart = hbar(sorted.map((x) => ({
@@ -497,37 +520,24 @@ function dashDivision(sy, q) {
   })), { target: st.target });
   const schoolTable = table([{ h: 'School' }, { h: 'MPS', num: true }, { h: 'Descriptor' }, { h: 'Submitted', num: true }],
     sorted.map((x) => [esc(x.s.name), x.p ? pctS(x.p.mps) : '—', x.p ? chip(x.p.mps, true) : '—', `${x.sub} / ${x.exp}`]));
-
   const grades = [...new Set(cls.map((x) => x.grade))].sort((a, b) => a - b);
   const gData = grades.map((g) => ({ g, p: pool(rs.filter((r) => r.grade === g)) }));
   const gradeChart = columns(gData.map(({ g, p }) => ({
     label: `Grade ${g}`, value: p ? p.mps : NaN, nav: `grade:${g}`,
-
     tip: [`Grade ${g}`, p ? `MPS ${pctS(p.mps)} · ${bandOf(p.mps).name}` : 'No results yet', p ? `${plural(p.count, 'section')} · ${intS(p.takers)} learners` : '']
   })), { target: st.target });
   const gradeTable = table([{ h: 'Grade' }, { h: 'MPS', num: true }, { h: 'Descriptor' }, { h: 'Sections', num: true }, { h: 'Learners', num: true }],
     gData.map(({ g, p }) => [`Grade ${g}`, p ? pctS(p.mps) : '—', p ? chip(p.mps, true) : '—', p ? p.count : 0, p ? intS(p.takers) : 0]));
-
   const series = grades.map((g) => ({ name: `Grade ${g}`, cls: 's' + (GRADE_SLOT[g] || 1), values: trendValues((r) => r.grade === g, periods) }));
-  const trend = lineChart('d-trend', { periods, series, target: st.target, aria: 'MPS by grade level over recent quarters' });
-
-  const subRows = sRows.slice().sort((a, b) => (a.exp ? a.sub / a.exp : 1) - (b.exp ? b.sub / b.exp : 1));
-  const subTable = table([{ h: 'School' }, { h: 'Progress' }, { h: 'Submitted', num: true }, { h: '', act: true }],
-    subRows.map((x) => [esc(shortName(x.s.name)), `<span style="display:block;min-width:90px">${barMini(x.sub, x.exp)}</span>`, `${x.sub} / ${x.exp}`,
-      x.exp - x.sub > 0 ? `<button type="button" class="link-btn" data-action="goto-tracker" data-school="${esc(x.s.id)}">${x.exp - x.sub} missing</button>` : '<span class="pill good"><span aria-hidden="true">✓</span> Complete</span>']));
-
   const counts = SPECIALIZATIONS.map((sp) => ({ label: sp, value: I.teachers.filter((t) => t.specialization === sp).length, cls: SPEC_CLASS[sp] }));
-  const tTotal = I.teachers.length, out = counts[counts.length - 1].value;
   const specTable = table([{ h: 'Specialization' }, { h: 'Teachers', num: true }, { h: 'Share', num: true }],
     counts.map((x) => [esc(x.label), x.value, tTotal ? Math.round(x.value / tTotal * 100) + '%' : '—']));
-
-  return tiles + `<div class="panels">
-    ${panel('d-school', 'MPS by school', 'Select a school to open its dashboard.', schoolChart, schoolTable)}
-    ${panel('d-grade', 'MPS by grade level', 'Pooled across all schools. Select a grade to compare schools.', gradeChart, gradeTable)}
-    ${panel('d-trend', 'Trend by grade level', 'Pooled MPS for each quarter.', trend, trendTable(periods, series))}
-    ${panel('d-lmc', 'Least mastered competencies', 'Ranked by how many sections reported each one this quarter.', lmcBlock(rs, 8), null)}
-    ${panel('d-subs', 'Submission status', `Classes with a Q${q} result, lowest first.`, subTable, null)}
-    ${panel('d-spec', 'Science teachers by specialization', `${plural(tTotal, 'teacher')} on record.`, segbar(counts, 'teacher'), specTable, { foot: tTotal ? `<strong>${out} of ${tTotal}</strong> (${Math.round(out / tTotal * 100)}%) teach science without a science specialization.` : '' })}
+  return summary(hero, items) + `<div class="panels">
+    ${panel('d-school', 'MPS by school', 'Select a school to open it.', schoolChart, schoolTable)}
+    ${panel('d-grade', 'MPS by grade level', 'Select a grade to compare schools.', gradeChart, gradeTable)}
+    ${panel('d-trend', 'Trend by grade level', 'Pooled MPS each quarter.', lineChart('d-trend', { periods, series, target: st.target, aria: 'MPS by grade level over recent quarters' }), trendTable(periods, series))}
+    ${panel('d-lmc', 'Least mastered competencies', 'Ranked by how many sections reported each one.', lmcBlock(rs, 6), null)}
+    ${panel('d-spec', 'Science teachers by specialization', `${plural(tTotal, 'teacher')} on record.`, segbar(counts, 'teacher'), specTable, { wide: true })}
   </div>`;
 }
 
@@ -538,49 +548,50 @@ function dashSchool(sy, q, c, s) {
   const [ps, pq] = prevPeriod(sy, q), prev = pool(R(ps, pq, inS));
   const divRs = R(sy, q, () => true), div = pool(divRs);
   const cls = C(sy, inS), done = new Map(rs.map((r) => [r.class_id, r]));
-  const belowSecs = rs.filter((r) => r.mps < st.target).length;
   const periods = periodsUpTo(sy, q, 8);
-  const diff = cur && div ? cur.mps - div.mps : NaN;
-  const tiles = `<div class="tiles">
-    ${heroTile('School MPS', cur, prev, prevLabel(sy, q), st.target, trendValues(inS, periods))}
-    ${tile({ label: 'Compared with division', value: Number.isFinite(diff) ? `${diff >= 0 ? '+' : '−'}${fmt1(Math.abs(diff))} <small>pts</small>` : '—', sub: `<span class="muted">Division MPS ${div ? pctS(div.mps) : '—'}</span>` })}
-    ${tile({ label: 'Submissions', value: `${done.size} <small>of ${cls.length} classes</small>`, sub: barMini(done.size, cls.length) })}
-    ${tile({ label: 'Sections below target', value: `${belowSecs} <small>of ${rs.length}</small>`, sub: `<span class="muted">Target MPS ${fmt0(st.target)}%</span>` })}
-  </div>`;
-
   const grades = [...new Set(cls.map((x) => x.grade))].sort((a, b) => a - b);
   const gData = grades.map((g) => ({ g, p: pool(rs.filter((r) => r.grade === g)), d: pool(divRs.filter((r) => r.grade === g)) }));
+  const gaps = gData.filter((x) => x.p && x.d).map((x) => ({ g: x.g, diff: x.p.mps - x.d.mps })).sort((a, b) => a.diff - b.diff);
+  const worstGap = gaps[0];
+  const belowSecs = rs.filter((r) => r.mps < st.target);
+  const missing = cls.filter((x) => !done.has(x.id));
+  const items = [
+    belowAttn(belowSecs.length, rs.length, 'section', st.target, ''),
+    missingAttn(missing.length, cls.length, q, followBtn(s.id), ''),
+    worstGap ? (worstGap.diff < -0.05
+      ? { tone: 'warn', html: `<b>Grade ${worstGap.g}</b> is ${fmt1(-worstGap.diff)} pts below the division average for the grade.` }
+      : { tone: 'good', html: 'Every grade is at or above the division average.' }) : null,
+    lmcAttn(rs)
+  ];
+  const hero = heroCard('School MPS', cur, prev, prevLabel(sy, q), st.target, trendValues(inS, periods), `Division MPS ${div ? pctS(div.mps) : '—'} · ${done.size} of ${cls.length} classes submitted`);
   const gradeChart = columns(gData.map(({ g, p, d }) => ({
     label: `Grade ${g}`, value: p ? p.mps : NaN, compare: d ? d.mps : NaN, nav: `grade:${g}`,
     tip: [`Grade ${g}`, `This school: ${p ? pctS(p.mps) : 'no results'}`, `Division: ${d ? pctS(d.mps) : '—'}`]
   })), { target: st.target, legend: [{ name: 'This school', c: 'c1', key: 'sq' }, { name: 'Division average', c: 'ccmp' }] });
   const gradeTable = table([{ h: 'Grade' }, { h: 'School MPS', num: true }, { h: 'Division MPS', num: true }, { h: 'Difference', num: true }],
     gData.map(({ g, p, d }) => [`Grade ${g}`, p ? pctS(p.mps) : '—', d ? pctS(d.mps) : '—', p && d ? `${p.mps - d.mps >= 0 ? '+' : '−'}${fmt1(Math.abs(p.mps - d.mps))}` : '—']));
-
-  const teachers = I.teachers.filter((t) => t.school_id === s.id);
-  const tRows = teachers.map((t) => ({ t, p: pool(rs.filter((r) => r.teacher_id === t.id)), n: cls.filter((x) => x.teacher_id === t.id).length }))
+  const tRows = I.teachers.filter((t) => t.school_id === s.id).map((t) => ({ t, p: pool(rs.filter((r) => r.teacher_id === t.id)), n: cls.filter((x) => x.teacher_id === t.id).length }))
     .filter((x) => x.n > 0).sort((a, b) => (b.p ? b.p.mps : -1) - (a.p ? a.p.mps : -1));
   const tChart = hbar(tRows.map((x) => ({
-    label: x.t.name, value: x.p ? x.p.mps : NaN, nav: `teacher:${x.t.id}`,
+    label: x.t.name, value: x.p ? x.p.mps : NaN, nav: c.role === 'teacher' ? null : `teacher:${x.t.id}`,
     tip: [x.t.name, x.p ? `MPS ${pctS(x.p.mps)} · ${bandOf(x.p.mps).name}` : 'No results yet', `${x.p ? x.p.count : 0} of ${x.n} sections submitted`, x.t.specialization || '']
   })), { target: st.target, empty: 'No teachers with classes this school year.' });
   const tTable = table([{ h: 'Teacher' }, { h: 'MPS', num: true }, { h: 'Sections', num: true }, { h: 'Specialization' }],
     tRows.map((x) => [esc(x.t.name), x.p ? pctS(x.p.mps) : '—', `${x.p ? x.p.count : 0} / ${x.n}`, esc(x.t.specialization || '—')]));
-
   const series = [
     { name: 'This school', cls: 's1', values: trendValues(inS, periods), label: true },
     { name: 'Division', cls: 'cmp', values: trendValues(() => true, periods) }
   ];
-  const secRows = cls.map((x) => {
+  const secRows = cls.slice().sort((a, b) => ((done.has(a.id) ? 1 : 0) - (done.has(b.id) ? 1 : 0)) || (a.grade - b.grade)).map((x) => {
     const r = done.get(x.id), t = I.teacherById.get(x.teacher_id);
-    return [esc(classLabel(x)), esc(t ? t.name : '—'), r ? pctS(r.mps) : '—', r ? chip(r.mps, true) : '—', r ? intS(r.takers) : '—', statusPill(!!r)];
+    return [esc(classLabel(x)), esc(t ? t.name : '—'), r ? pctS(r.mps) : '—', r ? chip(r.mps, true) : statusPill(false)];
   });
-  return tiles + `<div class="panels">
-    ${panel('s-grade', 'MPS by grade level', 'Bars show this school. Ticks show the division average.', gradeChart, gradeTable)}
-    ${panel('s-teacher', 'MPS by teacher', 'Pooled across each teacher\'s sections. Select a teacher to open their dashboard.', tChart, tTable)}
-    ${panel('s-trend', 'Trend', 'School MPS against the division.', lineChart('s-trend', { periods, series, target: st.target, aria: 'School MPS compared with the division over recent quarters' }), trendTable(periods, series))}
-    ${panel('s-lmc', 'Least mastered competencies', 'Ranked by how many sections reported each one.', lmcBlock(rs, 8), null)}
-    ${panel('s-sec', 'Sections', `${plural(cls.length, 'class', 'classes')} in ${syLabel(sy)}.`, table([{ h: 'Class' }, { h: 'Teacher' }, { h: 'MPS', num: true }, { h: 'Descriptor' }, { h: 'Takers', num: true }, { h: 'Status' }], secRows, { empty: 'No classes for this school year.' }), null, { wide: true })}
+  return summary(hero, items) + `<div class="panels">
+    ${panel('s-grade', 'MPS by grade level', 'Bars are this school. Ticks are the division average.', gradeChart, gradeTable)}
+    ${panel('s-teacher', 'MPS by teacher', 'Pooled across each teacher\'s sections.', tChart, tTable)}
+    ${panel('s-trend', 'Trend', 'This school against the division.', lineChart('s-trend', { periods, series, target: st.target, aria: 'School MPS compared with the division over recent quarters' }), trendTable(periods, series))}
+    ${panel('s-lmc', 'Least mastered competencies', 'Ranked by how many sections reported each one.', lmcBlock(rs, 6), null)}
+    ${panel('s-sec', 'Sections', `${plural(cls.length, 'class', 'classes')} in ${syLabel(sy)}. Missing results first.`, table([{ h: 'Class' }, { h: 'Teacher' }, { h: 'MPS', num: true }, { h: 'Descriptor' }], secRows, { empty: 'No classes for this school year.' }), null, { wide: true })}
   </div>`;
 }
 
@@ -590,31 +601,31 @@ function dashGrade(sy, q, c, g) {
   const rs = R(sy, q, pred), cur = pool(rs);
   const [ps, pq] = prevPeriod(sy, q), prev = pool(R(ps, pq, pred));
   const cls = C(sy, pred), done = new Set(rs.map((r) => r.class_id));
-  const below = rs.filter((r) => r.mps < st.target).length;
   const periods = periodsUpTo(sy, q, 8);
-  let byChart, byTable, byTitle, bySub, fourth;
+  const belowSecs = rs.filter((r) => r.mps < st.target);
+  let rows, byTitle, bySub, byChart, byTable, lowest;
   if (c.all) {
-    const rows = I.schools.map((s) => ({ s, p: pool(rs.filter((r) => r.school_id === s.id)), n: cls.filter((x) => x.school_id === s.id).length }))
+    rows = I.schools.map((s) => ({ key: s.id, name: s.name, p: pool(rs.filter((r) => r.school_id === s.id)), n: cls.filter((x) => x.school_id === s.id).length }))
       .filter((x) => x.n > 0).sort((a, b) => (b.p ? b.p.mps : -1) - (a.p ? a.p.mps : -1));
-    byTitle = 'MPS by school'; bySub = `Grade ${g} sections in each school.`;
-    byChart = hbar(rows.map((x) => ({ label: shortName(x.s.name), value: x.p ? x.p.mps : NaN, nav: `school:${x.s.id}`, tip: [x.s.name, x.p ? `MPS ${pctS(x.p.mps)}` : 'No results yet', `${x.p ? x.p.count : 0} of ${x.n} sections submitted`] })), { target: st.target });
-    byTable = table([{ h: 'School' }, { h: 'MPS', num: true }, { h: 'Sections', num: true }], rows.map((x) => [esc(x.s.name), x.p ? pctS(x.p.mps) : '—', `${x.p ? x.p.count : 0} / ${x.n}`]));
-    fourth = tile({ label: 'Schools below target', value: `${rows.filter((x) => x.p && x.p.mps < st.target).length} <small>of ${rows.filter((x) => x.p).length}</small>`, sub: `<span class="muted">For Grade ${g}</span>` });
+    byTitle = 'MPS by school'; bySub = `Grade ${g} in each school.`;
+    byChart = hbar(rows.map((x) => ({ label: shortName(x.name), value: x.p ? x.p.mps : NaN, nav: `school:${x.key}`, tip: [x.name, x.p ? `MPS ${pctS(x.p.mps)}` : 'No results yet', `${x.p ? x.p.count : 0} of ${x.n} sections submitted`] })), { target: st.target });
   } else {
-    const rows = I.teachers.filter((t) => cls.some((x) => x.teacher_id === t.id)).map((t) => ({ t, p: pool(rs.filter((r) => r.teacher_id === t.id)), n: cls.filter((x) => x.teacher_id === t.id).length }))
+    rows = I.teachers.filter((t) => cls.some((x) => x.teacher_id === t.id)).map((t) => ({ key: t.id, name: t.name, p: pool(rs.filter((r) => r.teacher_id === t.id)), n: cls.filter((x) => x.teacher_id === t.id).length }))
       .sort((a, b) => (b.p ? b.p.mps : -1) - (a.p ? a.p.mps : -1));
-    byTitle = 'MPS by teacher'; bySub = `Grade ${g} sections at ${esc(c.school ? c.school.name : 'this school')}.`;
-    byChart = hbar(rows.map((x) => ({ label: x.t.name, value: x.p ? x.p.mps : NaN, nav: c.role === 'teacher' ? null : `teacher:${x.t.id}`, tip: [x.t.name, x.p ? `MPS ${pctS(x.p.mps)}` : 'No results yet', `${x.p ? x.p.count : 0} of ${x.n} sections submitted`] })), { target: st.target });
-    byTable = table([{ h: 'Teacher' }, { h: 'MPS', num: true }, { h: 'Sections', num: true }], rows.map((x) => [esc(x.t.name), x.p ? pctS(x.p.mps) : '—', `${x.p ? x.p.count : 0} / ${x.n}`]));
-    const dv = pool(R(sy, q, (r) => r.grade === g));
-    fourth = tile({ label: 'Division Grade ' + g, value: dv ? pctS(dv.mps) : '—', sub: `<span class="muted">All schools, for comparison</span>` });
+    byTitle = 'MPS by teacher'; bySub = `Grade ${g} at ${esc(c.school ? shortName(c.school.name) : 'this school')}.`;
+    byChart = hbar(rows.map((x) => ({ label: x.name, value: x.p ? x.p.mps : NaN, nav: c.role === 'teacher' ? null : `teacher:${x.key}`, tip: [x.name, x.p ? `MPS ${pctS(x.p.mps)}` : 'No results yet', `${x.p ? x.p.count : 0} of ${x.n} sections submitted`] })), { target: st.target });
   }
-  const tiles = `<div class="tiles">
-    ${heroTile(`Grade ${g} MPS`, cur, prev, prevLabel(sy, q), st.target, trendValues(pred, periods))}
-    ${tile({ label: 'Sections reporting', value: `${done.size} <small>of ${cls.length}</small>`, sub: barMini(done.size, cls.length) })}
-    ${tile({ label: 'Sections below target', value: `${below} <small>of ${rs.length}</small>`, sub: `<span class="muted">Target MPS ${fmt0(st.target)}%</span>` })}
-    ${fourth}
-  </div>`;
+  byTable = table([{ h: c.all ? 'School' : 'Teacher' }, { h: 'MPS', num: true }, { h: 'Sections', num: true }], rows.map((x) => [esc(x.name), x.p ? pctS(x.p.mps) : '—', `${x.p ? x.p.count : 0} / ${x.n}`]));
+  const scoredRows = rows.filter((x) => x.p);
+  lowest = scoredRows.length > 1 ? scoredRows[scoredRows.length - 1] : null;
+  const dv = pool(R(sy, q, (r) => r.grade === g));
+  const items = [
+    belowAttn(belowSecs.length, rs.length, 'section', st.target, ''),
+    missingAttn(cls.length - done.size, cls.length, q, followBtn(c.all ? 'all' : (c.school ? c.school.id : 'all')), ''),
+    lowest ? { tone: lowest.p.mps < st.target ? 'warn' : 'info', html: `Lowest ${c.all ? 'school' : 'teacher'} for Grade ${g}: <b>${esc(c.all ? shortName(lowest.name) : lowest.name)}</b> at ${pctS(lowest.p.mps)}.` } : null,
+    lmcAttn(rs)
+  ];
+  const hero = heroCard(`Grade ${g} MPS`, cur, prev, prevLabel(sy, q), st.target, trendValues(pred, periods), c.all ? `${intS(cur ? cur.takers : 0)} learners · ${done.size} of ${cls.length} sections submitted` : `Division Grade ${g}: ${dv ? pctS(dv.mps) : '—'} · ${done.size} of ${cls.length} sections submitted`);
   const bandCounts = BANDS.map((b) => ({ b, n: rs.filter((r) => bandOf(r.mps) === b).length }));
   const maxN = Math.max(1, ...bandCounts.map((x) => x.n));
   const bStep = maxN <= 5 ? 1 : maxN <= 10 ? 2 : maxN <= 25 ? 5 : maxN <= 50 ? 10 : 20;
@@ -623,11 +634,11 @@ function dashGrade(sy, q, c, g) {
   const bandTable = table([{ h: 'Descriptor' }, { h: 'MPS range', num: true }, { h: 'Sections', num: true }], bandCounts.map((x) => [esc(x.b.name), `${x.b.min}–${x.b.max}%`, x.n]));
   const series = [{ name: `Grade ${g}`, cls: 's' + (GRADE_SLOT[g] || 1), values: trendValues(pred, periods), label: true }];
   if (!c.all) series.push({ name: `Division Grade ${g}`, cls: 'cmp', values: trendValues((r) => r.grade === g, periods) });
-  return tiles + `<div class="panels">
+  return summary(hero, items) + `<div class="panels">
     ${panel('g-by', byTitle, bySub, byChart, byTable)}
-    ${panel('g-bands', 'Sections by mastery level', 'DepEd mastery descriptors for each section\'s MPS.', rs.length ? bandChart : emptyChart('No results yet for this quarter.'), bandTable)}
-    ${panel('g-trend', 'Trend', `Grade ${g} MPS for each quarter.`, lineChart('g-trend', { periods, series, target: st.target, aria: `Grade ${g} MPS over recent quarters` }), trendTable(periods, series))}
-    ${panel('g-lmc', 'Least mastered competencies', `Grade ${g}, ranked by how many sections reported each one.`, lmcBlock(rs, 8), null)}
+    ${panel('g-bands', 'Sections by mastery level', 'DepEd mastery descriptor of each section\'s MPS.', rs.length ? bandChart : emptyChart('No results yet for this quarter.'), bandTable)}
+    ${panel('g-trend', 'Trend', `Grade ${g} MPS each quarter.`, lineChart('g-trend', { periods, series, target: st.target, aria: `Grade ${g} MPS over recent quarters` }), trendTable(periods, series))}
+    ${panel('g-lmc', 'Least mastered competencies', `Grade ${g}, ranked by how many sections reported each one.`, lmcBlock(rs, 6), null)}
   </div>`;
 }
 
@@ -643,14 +654,17 @@ function dashTeacher(sy, q, c, t) {
   const sch = pool(R(sy, q, (r) => r.school_id === t.school_id && gset.has(r.grade)));
   const periods = periodsUpTo(sy, q, 8);
   const gl = [...gset].sort((a, b) => a - b).map((g) => 'G' + g).join(', ') || 'no grades';
-  const d1 = cur && sch ? cur.mps - sch.mps : NaN, d2 = cur && div ? cur.mps - div.mps : NaN;
-  const sgn = (d) => Number.isFinite(d) ? `${d >= 0 ? '+' : '−'}${fmt1(Math.abs(d))} <small>pts</small>` : '—';
-  const tiles = `<div class="tiles">
-    ${heroTile('Teacher MPS', cur, prev, prevLabel(sy, q), st.target, trendValues(pred, periods))}
-    ${tile({ label: 'Compared with school', value: sgn(d1), sub: `<span class="muted">School ${gl}: ${sch ? pctS(sch.mps) : '—'}</span>` })}
-    ${tile({ label: 'Compared with division', value: sgn(d2), sub: `<span class="muted">Division ${gl}: ${div ? pctS(div.mps) : '—'}</span>` })}
-    ${tile({ label: 'Sections submitted', value: `${done.size} <small>of ${cls.length}</small>`, sub: barMini(done.size, cls.length) })}
-  </div>`;
+  const canSub = canSubmit(c) && inScope({ teacher_id: t.id, school_id: t.school_id }, c);
+  const missing = cls.filter((x) => !done.has(x.id));
+  const lowestR = rs.slice().sort((a, b) => a.mps - b.mps)[0];
+  const d2 = cur && div ? cur.mps - div.mps : NaN;
+  const items = [
+    missingAttn(missing.length, cls.length, q, missing.length ? (canSub ? `<button type="button" class="link-btn" data-action="submit-class" data-class="${esc(missing[0].id)}">Submit ${esc(classLabel(missing[0]))}</button>` : followBtn(t.school_id)) : '', ''),
+    lowestR && rs.length > 1 ? { tone: lowestR.mps < st.target ? 'warn' : 'info', html: `Lowest section: <b>${esc(classLabel(lowestR))}</b> at ${pctS(lowestR.mps)} (${esc(bandOf(lowestR.mps).name)}).` } : null,
+    Number.isFinite(d2) ? { tone: d2 >= 0 ? 'good' : 'warn', html: `${d2 >= 0 ? `<b>${fmt1(d2)} pts above</b>` : `<b>${fmt1(-d2)} pts below</b>`} the division average for ${gl} (${pctS(div.mps)}).` } : null,
+    lmcAttn(rs)
+  ];
+  const hero = heroCard('Teacher MPS', cur, prev, prevLabel(sy, q), st.target, trendValues(pred, periods), `School ${gl}: ${sch ? pctS(sch.mps) : '—'} · ${done.size} of ${cls.length} sections submitted`);
   const divGrade = {};
   gset.forEach((g) => { const p = pool(R(sy, q, (r) => r.grade === g)); divGrade[g] = p ? p.mps : NaN; });
   const secChart = columns(cls.map((x) => {
@@ -663,23 +677,33 @@ function dashTeacher(sy, q, c, t) {
     { name: 'This teacher', cls: 's1', values: trendValues(pred, periods), label: true },
     { name: `Division ${gl}`, cls: 'cmp', values: trendValues(sameDiv, periods) }
   ];
-  const canSub = canSubmit(c) && inScope({ teacher_id: t.id, school_id: t.school_id }, c);
   const classRows = cls.map((x) => {
     const r = done.get(x.id);
     return [esc(classLabel(x)), intS(x.learners), statusPill(!!r), canSub ? `<button type="button" class="link-btn" data-action="submit-class" data-class="${esc(x.id)}">${r ? 'Update' : 'Submit'}</button>` : ''];
   });
   const school = I.schoolById.get(t.school_id);
-  const profile = `<dl class="tbl-wrap" style="margin:0;padding:10px 12px;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13px">
-      <dt class="muted">School</dt><dd style="margin:0">${esc(school ? school.name : '—')}</dd>
-      <dt class="muted">Position</dt><dd style="margin:0">${esc(t.position || '—')}</dd>
-      <dt class="muted">Specialization</dt><dd style="margin:0">${esc(t.specialization || '—')}${t.specialization === 'Non-science major' ? ' <span class="pill warn">Out of field</span>' : ''}</dd>
-    </dl>` + table([{ h: 'Class' }, { h: 'Learners', num: true }, { h: `Q${q} status` }, { h: '', act: true }], classRows, { empty: 'No classes this school year.' });
-  return tiles + `<div class="panels">
+  const profile = `<dl class="dl"><dt>School</dt><dd>${esc(school ? school.name : '—')}</dd><dt>Position</dt><dd>${esc(t.position || '—')}</dd><dt>Specialization</dt><dd>${esc(t.specialization || '—')}${t.specialization === 'Non-science major' ? ' <span class="pill warn">Out of field</span>' : ''}</dd></dl>`
+    + table([{ h: 'Class' }, { h: 'Learners', num: true }, { h: `Q${q}` }, { h: '', act: true }], classRows, { empty: 'No classes this school year.' });
+  return summary(hero, items) + `<div class="panels">
     ${panel('t-sec', 'MPS by section', `${syLabel(sy)}, Quarter ${q}.`, secChart, secTable)}
-    ${panel('t-trend', 'Trend', 'Compared with the division for the same grade levels.', lineChart('t-trend', { periods, series, target: st.target, aria: 'Teacher MPS compared with the division over recent quarters' }), trendTable(periods, series))}
-    ${panel('t-lmc', 'Least mastered competencies', 'From this teacher\'s item analysis this quarter.', lmcBlock(rs, 8), null)}
+    ${panel('t-trend', 'Trend', 'Against the division for the same grade levels.', lineChart('t-trend', { periods, series, target: st.target, aria: 'Teacher MPS compared with the division over recent quarters' }), trendTable(periods, series))}
+    ${panel('t-lmc', 'Least mastered competencies', 'From this teacher\'s item analysis this quarter.', lmcBlock(rs, 6), null)}
     ${panel('t-prof', 'Profile and classes', `${plural(cls.length, 'class', 'classes')} in ${syLabel(sy)}.`, profile, null)}
   </div>`;
+}
+
+function setupChecklist() {
+  if (S.mode !== 'live') return '';
+  const I = idx(), st = settings();
+  const nS = I.schools.length, nT = I.teachers.length, nC = I.classes.filter((x) => x.sy === st.sy).length, nR = I.results.length;
+  if (nR > 0) return '';
+  const step = (done, text, action) => `<li class="${done ? 'done' : ''}"><span class="ck" aria-hidden="true">${done ? '✓' : ''}</span><span class="ck-t">${text}</span>${!done && action ? action : ''}</li>`;
+  return `<section class="card checklist" aria-labelledby="ck-h"><h2 id="ck-h">Getting started</h2><p class="help">Live data is set up in four steps. Dashboards fill in after the first result.</p><ol>
+    ${step(nS > 0, `Add schools <span class="muted">${nS ? '(' + nS + ')' : ''}</span>`, '<button type="button" class="link-btn" data-action="rec-goto" data-tab="schools">Add schools</button>')}
+    ${step(nT > 0, `Add science teachers <span class="muted">${nT ? '(' + nT + ')' : ''}</span>`, '<button type="button" class="link-btn" data-action="rec-goto" data-tab="teachers">Add teachers</button>')}
+    ${step(nC > 0, `Add classes for ${esc(syLabel(st.sy))} <span class="muted">${nC ? '(' + nC + ')' : ''}</span>`, '<button type="button" class="link-btn" data-action="rec-goto" data-tab="classes">Add classes</button>')}
+    ${step(false, 'Submit the first quarterly result', '<a class="link-btn" href="#submit">Submit results</a>')}
+  </ol></section>`;
 }
 
 function emptyStart(c) {
@@ -698,9 +722,9 @@ function formFor(classId, sy, q) {
   if (ex) {
     const lmc = ex.lmc.map((l) => ({ competency: String(l.competency || ''), pct: l.pct != null ? String(l.pct) : '' }));
     while (lmc.length < 3) lmc.push({ competency: '', pct: '' });
-    return { class_id: classId, sy, q, items: String(ex.items), takers: String(ex.takers), mode: 'mean', score: String(ex.mean), lmc, editing: ex.id, editedAt: ex.encoded_at, errors: {} };
+    return { class_id: classId, sy, q, items: String(ex.items), takers: String(ex.takers), mode: 'mean', score: String(ex.mean), lmc, editing: ex.id, editedAt: ex.encoded_at, errors: {}, step: 2 };
   }
-  return { class_id: classId || '', sy, q, items: FORM && FORM.items ? FORM.items : '40', takers: '', mode: 'mean', score: '', lmc: [{ competency: '', pct: '' }, { competency: '', pct: '' }, { competency: '', pct: '' }], editing: null, errors: {} };
+  return { class_id: classId || '', sy, q, items: FORM && FORM.items ? FORM.items : '40', takers: '', mode: 'mean', score: '', lmc: [{ competency: '', pct: '' }, { competency: '', pct: '' }, { competency: '', pct: '' }], editing: null, errors: {}, step: classId ? 2 : 1 };
 }
 function formMPS() {
   const items = num(FORM.items), s = num(FORM.score);
@@ -715,74 +739,75 @@ function previewHtml() {
 function viewSubmit() {
   const I = idx(), c = ctx();
   if (!I.schools.length) return emptyStart(c);
-  const head = pageHead('Submit results', 'Enter each section\'s quarterly assessment result and least mastered competencies.', ROLE_LABEL[c.role] + (c.school ? ' · ' + c.school.name : ''));
-  if (c.role === 'head') return head + `<div class="card"><div class="empty"><h2>School heads review results</h2><p>Science coordinators and teachers submit results. Use the Dashboard and Submissions pages to follow your school.</p></div></div>`;
-  if (!writable()) return head + `<div class="card"><div class="empty"><h2>View only</h2><p>You can see live data, but not change it. Ask the page owner for edit access.</p></div></div>`;
+  const head = pageHead('Submit results', 'One result per section each quarter, with its least mastered competencies.');
+  if (c.role === 'head') return head + '<div class="card"><div class="empty"><h2>School heads review results</h2><p>Science coordinators and teachers submit results. Use Dashboard and Submissions to follow your school.</p></div></div>';
+  if (!writable()) return head + '<div class="card"><div class="empty"><h2>View only</h2><p>You can see live data, but not change it. Ask the page owner for edit access.</p></div></div>';
   const { sy: dsy, q: dq } = curPeriod();
   if (!FORM) FORM = formFor('', dsy, dq);
   const cls = I.classes.filter((x) => x.sy === FORM.sy && inScope(x, c));
   if (FORM.class_id && !cls.some((x) => x.id === FORM.class_id)) FORM = formFor('', FORM.sy, FORM.q);
   const cl = I.classById.get(FORM.class_id);
+  if (!cl) FORM.step = 1;
+  const step = FORM.step || 1;
   const e = FORM.errors || {};
 
-  // Class list with status
-  const groups = [];
-  const schoolsInList = c.all ? I.schools : I.schools.filter((s) => cls.some((x) => x.school_id === s.id));
-  schoolsInList.forEach((s) => {
+  const schoolsInList = I.schools.filter((s) => cls.some((x) => x.school_id === s.id));
+  const groups = schoolsInList.map((s) => {
     const items = cls.filter((x) => x.school_id === s.id);
-    if (!items.length) return;
-    groups.push((c.all ? `<li class="cl-group">${esc(shortName(s.name))}</li>` : '') + items.map((x) => {
+    return (c.all ? `<li class="cl-group">${esc(shortName(s.name))}</li>` : '') + items.map((x) => {
       const r = I.resultByKey.get(`${x.id}|${FORM.sy}|${FORM.q}`), t = I.teacherById.get(x.teacher_id);
-      return `<li><button type="button" class="${x.id === FORM.class_id ? 'on' : ''}" data-action="pick-class" data-class="${esc(x.id)}"><span class="cl-name"><b>${esc(classLabel(x))}</b><span>${esc(t ? t.name : '')}</span></span>${statusPill(!!r)}</button></li>`;
-    }).join(''));
-  });
+      return `<li><button type="button" class="${x.id === FORM.class_id ? 'on' : ''}" aria-pressed="${x.id === FORM.class_id}" data-action="pick-class" data-class="${esc(x.id)}"><span class="cl-name"><b>${esc(classLabel(x))}</b><span>${esc(t ? t.name : '')}</span></span>${statusPill(!!r)}</button></li>`;
+    }).join('');
+  }).join('');
   const doneN = cls.filter((x) => I.resultByKey.has(`${x.id}|${FORM.sy}|${FORM.q}`)).length;
-  const list = `<aside class="card"><h2>Classes</h2><p class="help">${doneN} of ${cls.length} submitted for ${esc(periodLabel(FORM.sy, FORM.q))}.</p>${barMini(doneN, cls.length)}<ul class="class-list">${groups.join('') || '<li class="muted" style="padding:10px">No classes for this school year. Add them in Records.</li>'}</ul></aside>`;
-
-  // Class select
-  let classOpts = '<option value="">Choose a class</option>';
-  const optFor = (x) => { const t = I.teacherById.get(x.teacher_id); return `<option value="${esc(x.id)}"${x.id === FORM.class_id ? ' selected' : ''}>${esc(classLabel(x))} — ${esc(t ? t.name : '')}</option>`; };
-  if (c.all) schoolsInList.forEach((s) => { const it = cls.filter((x) => x.school_id === s.id); if (it.length) classOpts += `<optgroup label="${esc(s.name)}">${it.map(optFor).join('')}</optgroup>`; });
-  else classOpts += cls.map(optFor).join('');
   const syOpts = [...new Set(I.sys.concat([FORM.sy]))].sort().reverse().map((s) => `<option value="${esc(s)}"${s === FORM.sy ? ' selected' : ''}>${esc(syLabel(s))}</option>`).join('');
-  const qOpts = [1, 2, 3, 4].map((n) => `<option value="${n}"${n === +FORM.q ? ' selected' : ''}>Quarter ${n}</option>`).join('');
+  const qOpts = [1, 2, 3, 4].map((n) => `<option value="${n}"${n === +FORM.q ? ' selected' : ''}>Q${n}</option>`).join('');
+  const list = `<aside class="card step-1" aria-labelledby="cl-h">
+    <div class="cl-head"><h2 id="cl-h">Classes</h2><div class="row"><label class="sr-only" for="f-sy2">School year</label><select id="f-sy2" data-f="sy">${syOpts}</select><label class="sr-only" for="f-q2">Quarter</label><select id="f-q2" data-f="q">${qOpts}</select></div></div>
+    <p class="help">${doneN} of ${cls.length} submitted. Choose a class to enter or update its result.</p>${barMini(doneN, cls.length)}
+    <ul class="class-list">${groups || '<li class="muted" style="padding:10px">No classes for this school year. Add them in Records.</li>'}</ul></aside>`;
+
   const fe = (k) => e[k] ? `<span class="err" id="err-${k}">${esc(e[k])}</span>` : '';
-  const cls_ = (k) => e[k] ? 'fld has-err' : 'fld';
+  const fc = (k) => e[k] ? 'fld has-err' : 'fld';
+  const t = cl ? I.teacherById.get(cl.teacher_id) : null;
+  const stepper = (n, label) => `<div class="stepper"><button type="button" class="link-btn" data-action="step-back">← Back</button><span>Step ${n} of 3 · ${label}</span></div>`;
   const lmcRows = FORM.lmc.map((l, i) => `<div><div class="lmc-row">
       <label class="sr-only" for="lmc-c-${i}">Competency ${i + 1}</label><input id="lmc-c-${i}" list="compList" maxlength="160" placeholder="Competency" data-lmc="${i}" data-k="competency" value="${esc(l.competency)}" autocomplete="off">
       <label class="sr-only" for="lmc-p-${i}">Percent correct for competency ${i + 1}</label><input id="lmc-p-${i}" type="number" inputmode="decimal" min="0" max="100" step="0.1" placeholder="% correct" data-lmc="${i}" data-k="pct" value="${esc(l.pct)}">
       <button type="button" class="icon-btn" data-action="lmc-del" data-i="${i}" aria-label="Remove competency ${i + 1}">×</button>
     </div>${e['lmc' + i] ? `<span class="err">${esc(e['lmc' + i])}</span>` : ''}</div>`).join('');
   const errCount = Object.keys(e).length;
+  const formHead = cl
+    ? `<p class="lbl">${esc(periodLabel(FORM.sy, FORM.q))}</p><h2>${esc(classLabel(cl))}</h2><p class="muted">${esc(t ? t.name : '')}${Number.isFinite(cl.learners) ? ` · ${cl.learners} enrolled` : ''}</p>`
+    : '<h2>Choose a class</h2><p class="muted">Pick a class from the list to enter its result.</p>';
+  const delCtl = FORM.editing ? (T.formDelAsk
+    ? '<span class="row"><span>Delete this result?</span><button type="button" class="btn-ghost btn-sm danger" data-action="form-del-yes">Delete</button><button type="button" class="btn-ghost btn-sm" data-action="form-del-no">Keep</button></span>'
+    : '<button type="button" class="link-btn danger" data-action="form-del">Delete result</button>') : '';
   const form = `<form class="card form" id="resForm" data-keep novalidate>
-    <div><h2>Quarterly assessment result</h2>${FORM.editing ? `<p class="note">This class already has a result for ${esc(periodLabel(FORM.sy, FORM.q))}${FORM.editedAt ? ', saved ' + esc(String(FORM.editedAt).slice(0, 10)) : ''}. Saving replaces it.</p>` : ''}</div>
-    ${errCount ? `<p class="err-sum" role="alert">Fix ${plural(errCount, 'field')} before saving.</p>` : ''}
-    <div class="grid-3">
-      <label class="fld" for="f-sy2"><span>School year</span><select id="f-sy2" data-f="sy">${syOpts}</select></label>
-      <label class="fld" for="f-q2"><span>Quarter</span><select id="f-q2" data-f="q">${qOpts}</select></label>
-      <label class="${cls_('class_id')} span-all" for="f-class"><span>Class</span><select id="f-class" data-f="class_id">${classOpts}</select>${fe('class_id')}</label>
-    </div>
-    <fieldset class="fs"><legend>Scores</legend>
+    <div class="form-head">${formHead}${FORM.editing ? `<p class="note">Already submitted${FORM.editedAt ? ' on ' + esc(String(FORM.editedAt).slice(0, 10)) : ''}. Saving replaces it.</p>` : ''}</div>
+    ${errCount ? `<p class="err-sum" role="alert">Fix ${plural(errCount, 'field')} before saving.</p>` : ''}${e.class_id ? `<p class="err">${esc(e.class_id)}</p>` : ''}
+    <fieldset class="fs step-2"${cl ? '' : ' disabled'}><legend>Scores</legend>${stepper(2, 'Scores')}
       <div class="grid-3">
-        <label class="${cls_('items')}" for="f-items"><span>Number of items</span><input id="f-items" type="number" inputmode="numeric" min="1" max="300" step="1" data-f="items" value="${esc(FORM.items)}">${fe('items')}</label>
-        <label class="${cls_('takers')}" for="f-takers"><span>Learners who took the test</span><input id="f-takers" type="number" inputmode="numeric" min="1" step="1" data-f="takers" value="${esc(FORM.takers)}"><small>${cl && Number.isFinite(cl.learners) ? `Enrolled: ${cl.learners}` : 'Choose a class to see enrollment'}</small>${fe('takers')}</label>
-        <div class="${cls_('score')}"><span id="score-lbl">Score</span>
+        <label class="${fc('items')}" for="f-items"><span>Number of items</span><input id="f-items" type="number" inputmode="numeric" min="1" max="300" step="1" data-f="items" value="${esc(FORM.items)}">${fe('items')}</label>
+        <label class="${fc('takers')}" for="f-takers"><span>Learners who took the test</span><input id="f-takers" type="number" inputmode="numeric" min="1" step="1" data-f="takers" value="${esc(FORM.takers)}">${cl && Number.isFinite(cl.learners) ? `<small>Of ${cl.learners} enrolled</small>` : ''}${fe('takers')}</label>
+        <div class="${fc('score')}"><span id="score-lbl">Score</span>
           <div class="seg-ctl" role="group" aria-label="Enter score as"><button type="button" class="${FORM.mode === 'mean' ? 'on' : ''}" aria-pressed="${FORM.mode === 'mean'}" data-action="score-mode" data-mode="mean">Mean score</button><button type="button" class="${FORM.mode === 'mps' ? 'on' : ''}" aria-pressed="${FORM.mode === 'mps'}" data-action="score-mode" data-mode="mps">MPS %</button></div>
           <input id="f-score" type="number" inputmode="decimal" min="0" step="0.01" data-f="score" aria-labelledby="score-lbl" placeholder="${FORM.mode === 'mean' ? 'e.g. 29.5' : 'e.g. 73.8'}" value="${esc(FORM.score)}">${fe('score')}</div>
       </div>
       <div class="pv" id="pv" aria-live="polite">${previewHtml()}</div>
+      <div class="form-ft mobile-only"><button type="button" class="btn" data-action="step-next">Next: competencies</button></div>
     </fieldset>
-    <fieldset class="fs"><legend>Least mastered competencies</legend>
+    <fieldset class="fs step-3"${cl ? '' : ' disabled'}><legend>Least mastered competencies</legend>${stepper(3, 'Competencies')}
       <p class="help">From your item analysis, list up to five competencies with the lowest percentage of correct answers.</p>
       <div class="lmc-rows">${lmcRows}</div>
-      ${FORM.lmc.length < 5 ? '<div><button type="button" class="btn-ghost btn-sm" data-action="lmc-add">Add competency</button></div>' : ''}
+      ${FORM.lmc.length < 5 ? '<div><button type="button" class="link-btn" data-action="lmc-add">+ Add competency</button></div>' : ''}
     </fieldset>
-    <div class="form-ft"><button type="submit" class="btn">Save result</button><button type="button" class="btn-ghost" data-action="form-clear">Clear form</button>
-      ${FORM.editing ? (T.formDelAsk ? `<span class="row"><span>Delete this result?</span><button type="button" class="btn-ghost btn-sm danger" data-action="form-del-yes">Delete</button><button type="button" class="btn-ghost btn-sm" data-action="form-del-no">Keep</button></span>` : '<button type="button" class="btn-ghost danger" data-action="form-del">Delete result</button>') : ''}</div>
+    <div class="form-ft step-3"><button type="submit" class="btn"${cl ? '' : ' disabled'}>Save result</button><button type="button" class="btn-ghost" data-action="form-clear">Clear</button>${delCtl}</div>
   </form>`;
   updateCompList(cl, FORM.q);
-  return head + `<div class="submit-grid">${list}${form}</div>`;
+  return head + `<div class="submit-grid" data-step="${step}">${list}${form}</div>`;
 }
+
 function updateCompList(cl, q) {
   const dl = $('#compList');
   if (!dl) return;
@@ -791,10 +816,10 @@ function updateCompList(cl, q) {
   if (cl) idx().results.forEach((r) => { if (r.grade === cl.grade && r.quarter === +q) r.lmc.forEach((l) => { if (l && l.competency) names.add(String(l.competency)); }); });
   dl.innerHTML = [...names].slice(0, 80).map((n) => `<option value="${esc(n)}"></option>`).join('');
 }
-async function saveForm() {
-  const I = idx(), c = ctx(), e = {};
+function validateForm(scoresOnly) {
+  const I = idx(), e = {};
   const cl = I.classById.get(FORM.class_id);
-  if (!cl) e.class_id = 'Choose a class.';
+  if (!cl) e.class_id = 'Choose a class from the list.';
   const items = num(FORM.items);
   if (!(Number.isInteger(items) && items >= 1 && items <= 300)) e.items = 'Enter a whole number from 1 to 300.';
   const takers = num(FORM.takers);
@@ -806,19 +831,30 @@ async function saveForm() {
   else if (FORM.mode === 'mean') { if (s < 0 || (items > 0 && s > items)) e.score = `The mean score must be from 0 to ${items > 0 ? items : 'the number of items'}.`; else mean = s; }
   else { if (s < 0 || s > 100) e.score = 'The MPS must be from 0 to 100.'; else if (items > 0) mean = s * items / 100; }
   const lmc = [];
-  FORM.lmc.forEach((l, i) => {
-    const name = String(l.competency || '').trim();
-    const p = String(l.pct == null ? '' : l.pct).trim() === '' ? NaN : num(l.pct);
-    if (!name && !Number.isFinite(p)) return;
-    if (!name) e['lmc' + i] = 'Add the competency name.';
-    else if (!Number.isFinite(p) || p < 0 || p > 100) e['lmc' + i] = 'Enter the percent correct, from 0 to 100.';
-    else lmc.push({ competency: name.slice(0, 160), pct: Math.round(p * 10) / 10 });
-  });
+  if (!scoresOnly) {
+    FORM.lmc.forEach((l, i) => {
+      const name = String(l.competency || '').trim();
+      const p = String(l.pct == null ? '' : l.pct).trim() === '' ? NaN : num(l.pct);
+      if (!name && !Number.isFinite(p)) return;
+      if (!name) e['lmc' + i] = 'Add the competency name.';
+      else if (!Number.isFinite(p) || p < 0 || p > 100) e['lmc' + i] = 'Enter the percent correct, from 0 to 100.';
+      else lmc.push({ competency: name.slice(0, 160), pct: Math.round(p * 10) / 10 });
+    });
+  }
+  return { e, cl, items, takers, mean, lmc };
+}
+function focusFirstError() {
+  const first = document.querySelector('#resForm .has-err input, #resForm .has-err select, #resForm .err-sum');
+  if (first && first.focus) { if (first.classList.contains('err-sum')) first.setAttribute('tabindex', '-1'); first.focus(); }
+}
+async function saveForm() {
+  const I = idx(), c = ctx();
+  const { e, cl, items, takers, mean, lmc } = validateForm(false);
   FORM.errors = e;
   if (Object.keys(e).length) {
+    FORM.step = Object.keys(e).some((k) => !k.startsWith('lmc')) ? (cl ? 2 : 1) : 3;
     render();
-    const first = document.querySelector('#resForm .has-err input, #resForm .has-err select, #resForm .err');
-    if (first && first.focus) first.focus();
+    focusFirstError();
     return;
   }
   if (!canSubmit(c) || !inScope(cl, c)) { toast('This role cannot submit results for that class.', 'error'); return; }
@@ -832,11 +868,13 @@ async function saveForm() {
   const keepItems = FORM.items;
   FORM = formFor(next ? next.id : '', FORM.sy, FORM.q);
   if (!FORM.editing) FORM.items = keepItems;
-  toast(`Saved Q${doc.quarter} result for ${savedLabel}.${next ? ' Next: ' + classLabel(next) + '.' : ' All classes in this list are submitted.'}`);
+  toast(`Saved Q${doc.quarter} result for ${savedLabel}.${next ? ' Next: ' + classLabel(next) + '.' : ' Every class in this list is submitted.'}`);
   render();
-  const f = $('#f-takers');
-  if (f && next) f.focus();
+  if (next) { const f = $('#f-takers'); if (f && !isNarrow()) f.focus(); }
+  if (isNarrow()) window.scrollTo(0, 0);
 }
+function isNarrow() { try { return window.matchMedia('(max-width: 900px)').matches; } catch (err) { return false; } }
+
 
 /* ================= Submissions tracker ================= */
 function viewTracker() {
@@ -1380,9 +1418,9 @@ function renderHeader() {
     sc.hidden = false; sc.setAttribute('aria-label', 'Teacher');
     sc.innerHTML = teacherOptions(I, null, c.teacher ? c.teacher.id : null) || '<option value="">No teachers yet</option>';
   } else { sc.hidden = true; sc.innerHTML = ''; }
-  const pill = $('#modePill');
-  pill.textContent = S.mode === 'live' ? 'Live data' : 'Sample data';
-  pill.className = 'mode-pill ' + S.mode;
+  const short = { division: 'Division Supervisor', cid: 'CID', head: 'School Head', coord: 'Coordinator', teacher: 'Teacher' }[UI.role];
+  const who = c.teacher ? c.teacher.name : (c.school && !c.all ? shortName(c.school.name) : '');
+  $('#previewLabel').textContent = short + (who ? ' · ' + who : '');
 }
 function renderBanner() {
   const b = $('#banner');
@@ -1390,9 +1428,8 @@ function renderBanner() {
   let h = '';
   const wrapB = (cls, msg, extra) => `<div class="banner ${cls}"><div class="wrap banner-in"><p>${msg}</p>${extra || ''}</div></div>`;
   if (S.mode === 'sample') {
-    const extra = S.live.db ? '<button type="button" class="btn btn-sm" data-action="mode" data-mode="live">Switch to live data</button>'
-      : (S.live.status === 'unavailable' ? '<span class="muted small">Live data works when this page is opened on claude.ai.</span>' : '');
-    h = wrapB('sample', '<strong>Sample division.</strong> Fictional schools, teachers and scores for trying SCI-TRACK. Changes here are not saved.', extra);
+    const extra = S.live.db ? '<button type="button" class="link-btn" data-action="mode" data-mode="live">Use live data</button>' : '';
+    h = wrapB('sample', '<strong>Sample data.</strong> A fictional division for trying SCI-TRACK. Nothing you change is saved.', extra);
   } else if (S.live.status === 'slow') h = wrapB('warn', 'Can\'t reach live data yet. What you see may be incomplete.');
   else if (S.live.status === 'error') h = wrapB('warn', 'Live data stopped updating. Reload the page to reconnect.');
   else if (S.live.canWrite === false) h = wrapB('info', 'View only. Ask the page owner for edit access to submit results or change records.');
@@ -1510,7 +1547,7 @@ function onClick(e) {
     case 'track-open': { const s = el.dataset.school; if (T.trackOpen.has(s)) T.trackOpen.delete(s); else T.trackOpen.add(s); render(); break; }
     case 'track-show': T.trackShow = el.dataset.show; T.delResult = null; render(); break;
     case 'edit-result': { const r = I.results.find((x) => x.id === el.dataset.id); if (r) { FORM = formFor(r.class_id, r.sy, r.quarter); go('submit'); } break; }
-    case 'submit-class': { const x = I.classById.get(el.dataset.class); if (x) { const { q } = curPeriod(); FORM = formFor(x.id, x.sy, q); go('submit'); } break; }
+    case 'submit-class': { const x = I.classById.get(el.dataset.class); if (x) { const { q } = curPeriod(); FORM = formFor(x.id, x.sy, q); FORM.step = 2; go('submit'); } break; }
     case 'del-result': T.delResult = el.dataset.id; render(); break;
     case 'del-result-no': T.delResult = null; render(); break;
     case 'del-result-yes': {
@@ -1518,7 +1555,24 @@ function onClick(e) {
       remove('results', id).then((ok) => { if (ok) toast('Result deleted.'); render(); });
       break;
     }
-    case 'pick-class': FORM = formFor(el.dataset.class, FORM.sy, FORM.q); render(); { const f = $('#f-takers'); if (f && !FORM.editing) f.focus(); } break;
+    case 'pick-class': {
+      FORM = formFor(el.dataset.class, FORM.sy, FORM.q);
+      render();
+      if (isNarrow()) window.scrollTo(0, 0);
+      else { const f = $('#f-takers'); if (f && !FORM.editing) f.focus(); }
+      break;
+    }
+    case 'step-next': {
+      const { e } = validateForm(true);
+      FORM.errors = e;
+      if (Object.keys(e).length) { render(); focusFirstError(); break; }
+      FORM.step = 3; render(); window.scrollTo(0, 0);
+      break;
+    }
+    case 'step-back': FORM.step = Math.max(1, (FORM.step || 2) - 1); FORM.errors = {}; render(); window.scrollTo(0, 0); break;
+    case 'preview-toggle': { const p = $('#preview'); const open = !p.classList.contains('open'); p.classList.toggle('open', open); el.setAttribute('aria-expanded', String(open)); if (open) { const r = $('#roleSel'); if (r) r.focus(); } break; }
+    case 'follow-up': UI.trackSchool = el.dataset.school || 'all'; T.trackShow = 'missing'; go('tracker'); break;
+    case 'rec-goto': UI.recTab = el.dataset.tab; REC = freshRec(); go('records'); break;
     case 'form-clear': FORM = formFor('', FORM.sy, FORM.q); FORM.items = '40'; render(); break;
     case 'form-del': T.formDelAsk = true; render(); break;
     case 'form-del-no': T.formDelAsk = false; render(); break;
@@ -1592,6 +1646,7 @@ function onChange(e) {
     FORM = null; REC = freshRec(); T.delResult = null; SETDRAFT = null;
     render();
     toast(`Previewing as ${ROLE_LABEL[UI.role]}.`);
+    $('#preview').classList.remove('open'); $('#previewBtn').setAttribute('aria-expanded', 'false');
     return;
   }
   if (el.id === 'roleScope') {
