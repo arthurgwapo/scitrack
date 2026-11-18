@@ -1,0 +1,51 @@
+# SCI-TRACK
+
+A beta for tracking quarterly science results across a school division: each section's mean percentage score (MPS) and least mastered competencies, with dashboards at division, school, grade and teacher level.
+
+This is a prototype for planning and small pilots. It is not an official DepEd system.
+
+## What's here
+
+| Path | What it is |
+|---|---|
+| `src/page.html` | Page shell and styles |
+| `src/app.js` | App logic: data layer, role preview, dashboards, forms, records, import/export |
+| `src/sample.js` | Fictional sample division (deterministic), shared by the app and the Sheet template |
+| `build.py` | Bundles `src/` into `dist/sci-track.html` (single file) and a local test harness |
+| `dist/sci-track.html` | The built app |
+| `sheet/build_sheet.py` | Builds the AppSheet-ready Google Sheet template from the sample data |
+| `sheet/SCI-TRACK_Database_Sample.xlsx` | The built template: README, AppSheet_Setup, Users, Schools, Teachers, Classes, Results, LMC, Lookups |
+
+## Build
+
+```bash
+python3 build.py
+```
+
+```bash
+python3 sheet/build_sheet.py
+```
+
+`build_sheet.py` needs Node.js (it runs `src/sample.js`) and `openpyxl`.
+
+## Data model
+
+Results are stored per section, never per learner, so no learner personal data is collected.
+
+- **Schools**: School_ID, School_Name, District, Level
+- **Teachers**: Teacher_ID, Teacher_Name, School_ID, Position, Specialization
+- **Classes**: Class_ID, School_Year, School_ID, Teacher_ID, Grade, Section, Learners
+- **Results**: one row per class per quarter: Items, Takers, Mean_Score, MPS, Descriptor
+- **LMC**: least mastered competencies for each result: Competency, Percent_Correct
+
+Group MPS is pooled: total correct answers divided by total possible answers across every learner who took the test. Descriptors follow DepEd's seven mastery levels (96–100 Mastered down to 0–4 Absolutely No Mastery).
+
+## Production path
+
+The beta stores live data with the published page. The intended production stack is Google AppSheet (data entry) on Google Sheets (database) with Looker Studio (division dashboards), owned by a division Google account. The template's README and AppSheet_Setup tabs list every column type, formula, validation rule, security filter and update rule.
+
+## Open assumptions
+
+- What is tracked (quarterly MPS and least mastered competencies) has not been confirmed with the Division Science Supervisor.
+- The 75% MPS target is a configurable default, not a confirmed DepEd figure.
+- Competency names in the sample are examples, not an official list.
