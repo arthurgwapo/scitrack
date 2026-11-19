@@ -1,0 +1,68 @@
+{
+ "key": "roles",
+ "text": "Supervisors, school heads, coordinators and teachers. Everyone sees exactly what they need.",
+ "file": "10_roles.mp3",
+ "duration": 6.4,
+ "words": [
+  {
+   "w": "Supervisors,",
+   "s": 0.0,
+   "e": 0.859
+  },
+  {
+   "w": "school",
+   "s": 0.929,
+   "e": 1.231
+  },
+  {
+   "w": "heads,",
+   "s": 1.289,
+   "e": 1.66
+  },
+  {
+   "w": "coordinators",
+   "s": 1.776,
+   "e": 2.38
+  },
+  {
+   "w": "and",
+   "s": 2.415,
+   "e": 2.485
+  },
+  {
+   "w": "teachers.",
+   "s": 2.531,
+   "e": 3.1
+  },
+  {
+   "w": "Everyone",
+   "s": 3.46,
+   "e": 3.866
+  },
+  {
+   "w": "sees",
+   "s": 3.901,
+   "e": 4.145
+  },
+  {
+   "w": "exactly",
+   "s": 4.226,
+   "e": 4.83
+  },
+  {
+   "w": "what",
+   "s": 4.876,
+   "e": 5.004
+  },
+  {
+   "w": "they",
+   "s": 5.039,
+   "e": 5.166
+  },
+  {
+   "w": "need.",
+   "s": 5.224,
+   "e": 6.362
+  }
+ ]
+}

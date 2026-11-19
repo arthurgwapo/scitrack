@@ -1,0 +1,53 @@
+{
+ "key": "hook",
+ "text": "Every quarter, every school sends in its science results.",
+ "file": "00_hook.mp3",
+ "duration": 3.239184,
+ "words": [
+  {
+   "w": "Every",
+   "s": 0.0,
+   "e": 0.279
+  },
+  {
+   "w": "quarter,",
+   "s": 0.337,
+   "e": 0.708
+  },
+  {
+   "w": "every",
+   "s": 0.743,
+   "e": 0.975
+  },
+  {
+   "w": "school",
+   "s": 1.033,
+   "e": 1.324
+  },
+  {
+   "w": "sends",
+   "s": 1.382,
+   "e": 1.637
+  },
+  {
+   "w": "in",
+   "s": 1.672,
+   "e": 1.73
+  },
+  {
+   "w": "its",
+   "s": 1.776,
+   "e": 1.892
+  },
+  {
+   "w": "science",
+   "s": 1.916,
+   "e": 2.322
+  },
+  {
+   "w": "results.",
+   "s": 2.357,
+   "e": 3.204
+  }
+ ]
+}

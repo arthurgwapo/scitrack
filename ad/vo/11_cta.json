@@ -1,0 +1,48 @@
+{
+ "key": "cta",
+ "text": "Sci-Track. Know where science learning stands, every quarter.",
+ "file": "11_cta.mp3",
+ "duration": 3.94449,
+ "words": [
+  {
+   "w": "Sci-Track.",
+   "s": 0.0,
+   "e": 0.72
+  },
+  {
+   "w": "Know",
+   "s": 1.08,
+   "e": 1.277
+  },
+  {
+   "w": "where",
+   "s": 1.312,
+   "e": 1.474
+  },
+  {
+   "w": "science",
+   "s": 1.498,
+   "e": 1.846
+  },
+  {
+   "w": "learning",
+   "s": 1.881,
+   "e": 2.113
+  },
+  {
+   "w": "stands,",
+   "s": 2.171,
+   "e": 2.786
+  },
+  {
+   "w": "every",
+   "s": 3.019,
+   "e": 3.251
+  },
+  {
+   "w": "quarter.",
+   "s": 3.297,
+   "e": 3.901
+  }
+ ]
+}

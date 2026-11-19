@@ -1,0 +1,98 @@
+{
+ "key": "lmc",
+ "text": "See the competencies learners struggle with most, ranked across the division and ready for your next L-A-C session.",
+ "file": "05_lmc.mp3",
+ "duration": 7.288163,
+ "words": [
+  {
+   "w": "See",
+   "s": 0.0,
+   "e": 0.221
+  },
+  {
+   "w": "the",
+   "s": 0.267,
+   "e": 0.337
+  },
+  {
+   "w": "competencies",
+   "s": 0.395,
+   "e": 1.08
+  },
+  {
+   "w": "learners",
+   "s": 1.149,
+   "e": 1.451
+  },
+  {
+   "w": "struggle",
+   "s": 1.486,
+   "e": 1.834
+  },
+  {
+   "w": "with",
+   "s": 1.858,
+   "e": 1.997
+  },
+  {
+   "w": "most,",
+   "s": 2.067,
+   "e": 2.554
+  },
+  {
+   "w": "ranked",
+   "s": 2.914,
+   "e": 3.17
+  },
+  {
+   "w": "across",
+   "s": 3.204,
+   "e": 3.518
+  },
+  {
+   "w": "the",
+   "s": 3.564,
+   "e": 3.634
+  },
+  {
+   "w": "division",
+   "s": 3.68,
+   "e": 4.11
+  },
+  {
+   "w": "and",
+   "s": 4.249,
+   "e": 4.447
+  },
+  {
+   "w": "ready",
+   "s": 4.54,
+   "e": 4.783
+  },
+  {
+   "w": "for",
+   "s": 4.853,
+   "e": 4.957
+  },
+  {
+   "w": "your",
+   "s": 5.004,
+   "e": 5.12
+  },
+  {
+   "w": "next",
+   "s": 5.19,
+   "e": 5.445
+  },
+  {
+   "w": "L-A-C",
+   "s": 5.561,
+   "e": 6.142
+  },
+  {
+   "w": "session.",
+   "s": 6.281,
+   "e": 7.245
+  }
+ ]
+}

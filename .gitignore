@@ -2,3 +2,10 @@ dist/test.html
 __pycache__/
 .DS_Store
 demo/
+ad/remotion/node_modules/
+ad/remotion/out/
+ad/remotion/public/clips/
+ad/remotion/public/vo/
+ad/remotion/public/music.wav
+ad/remotion/npm.log
+ad/clips/
