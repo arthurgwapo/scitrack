@@ -312,13 +312,13 @@ const RolesScene: React.FC = () => {
   ] as const;
   const tEveryone = wordAt(sc, 6);
   const together = spring({ frame: frame - f(tEveryone), fps, config: { damping: 18, stiffness: 100 } });
-  const W = 820, H = 461;
+  const W = 760, H = 428;
   return (
     <AbsoluteFill>
       {roles.map(([img, name, sub, wi], i) => {
         const p = spring({ frame: frame - f(wordAt(sc, wi) - 0.1), fps, config: { damping: 14, stiffness: 150 } });
         const col = i % 2, row = Math.floor(i / 2);
-        const x = 120 + col * (W + 40), y = 70 + row * (H + 60);
+        const x = (1920 - (2 * W + 48)) / 2 + col * (W + 48), y = 64 + row * (H + 92);
         return (
           <div key={i} style={{ position: 'absolute', left: x, top: y, width: W, transform: `translateY(${(1 - p) * 80}px) scale(${(0.9 + 0.1 * p) * (1 - together * 0.02)})`, opacity: clamp01(p * 1.4) }}>
             <div style={{ width: W, height: H, borderRadius: 18, overflow: 'hidden', boxShadow: '0 30px 80px rgba(0,0,0,.5)', outline: `3px solid ${together > 0.5 ? C.blueHi : 'transparent'}` }}>
@@ -365,7 +365,7 @@ const CtaScene: React.FC = () => {
 
 /* ---------------- Captions and tags ---------------- */
 type Chunk = { words: { d: string; s: number; e: number }[]; s: number; e: number };
-const CAPTION_SCENES = ['dash', 'drill', 'lmc', 'track', 'submit', 'next', 'roles'];
+const CAPTION_SCENES = ['dash', 'drill', 'lmc', 'track', 'submit', 'next'];
 const CHUNKS: Chunk[] = (() => {
   const out: Chunk[] = [];
   for (const sc of T.scenes.filter((x) => CAPTION_SCENES.includes(x.id))) {
@@ -398,7 +398,9 @@ const DemoTag: React.FC = () => {
   const frame = useCurrentFrame();
   const o = interpolate(frame, [f(18), f(18.5), f(77.5), f(78)], [0, 1, 1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
   return (
-    <div style={{ position: 'absolute', right: 160, top: 36, padding: '6px 14px', borderRadius: 999, background: 'rgba(255,255,255,.1)', color: '#cfd8ea', fontFamily: SANS, fontSize: 18, opacity: o }}>
+    <div style={frame >= f(68)
+      ? { position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: 14, padding: '6px 14px', borderRadius: 999, background: 'rgba(255,255,255,.1)', color: '#cfd8ea', fontFamily: SANS, fontSize: 18, opacity: o }
+      : { position: 'absolute', right: 160, top: 36, padding: '6px 14px', borderRadius: 999, background: 'rgba(255,255,255,.1)', color: '#cfd8ea', fontFamily: SANS, fontSize: 18, opacity: o }}>
       Demo · fictional sample data
     </div>
   );
