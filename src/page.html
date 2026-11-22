@@ -253,6 +253,7 @@ main.wrap { padding-block: 20px 32px; min-height: 60vh; }
 .key.tgt { height: 0; border-top: 2px dashed var(--ink-2); border-radius: 0; background: none; }
 .c1 { background: var(--series-1); } .c2 { background: var(--series-2); } .c3 { background: var(--series-3); } .c4 { background: var(--series-4); }
 .c5 { background: var(--series-5); } .c6 { background: var(--series-6); } .c7 { background: var(--series-7); } .c8 { background: var(--series-8); }
+.c0 { background: var(--muted); } .seg-p.c0 { color: var(--surface); }
 .ccmp { background: var(--compare); }
 .seg { display: flex; gap: 2px; height: 28px; width: 100%; }
 .seg-p { display: flex; align-items: center; padding: 0 6px; border-radius: 4px; font-size: 12px; font-weight: 600; color: #ffffff; white-space: nowrap; min-width: 3px; }
@@ -378,6 +379,11 @@ main.wrap { padding-block: 20px 32px; min-height: 60vh; }
 .ck { width: 20px; height: 20px; flex: 0 0 auto; border-radius: 50%; border: 1.5px solid var(--line-2); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; color: #ffffff; }
 .checklist li.done .ck { background: var(--good); border-color: var(--good); }
 .checklist li.done .ck-t { color: var(--muted); }
+@media (max-width: 560px) {
+  .checklist li { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: start; column-gap: 10px; row-gap: 0; }
+  .checklist li > :nth-child(3) { grid-column: 2; justify-self: start; }
+  .checklist .ck { margin-top: 2px; }
+}
 .dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px; }
 .dl dt { color: var(--muted); }
 .dl dd { margin: 0; }

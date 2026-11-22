@@ -9,3 +9,6 @@ ad/remotion/public/vo/
 ad/remotion/public/music.wav
 ad/remotion/npm.log
 ad/clips/
+
+# Real personal data: never commit
+private/

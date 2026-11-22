@@ -1,12 +1,22 @@
 (() => {
 'use strict';
 
+/* ================= Edition ================= */
+/* The sample beta by default. A build can embed SCI_EDITION, for example a division pilot with real records. */
+const ED = Object.assign({ id: 'sample', name: 'Sample division', prefKey: 'scitrack.ui.v1', storageKey: '', learnedCompetencies: false }, typeof SCI_EDITION !== 'undefined' ? SCI_EDITION : {});
+const IS_PILOT = !!ED.storageKey;
+/* Reporting period: DepEd used four quarters until SY 2025-2026 and three terms from SY 2026-2027 (DO 009, s. 2026). */
+const PERIOD = Object.assign({ name: 'Quarter', lower: 'quarter', plural: 'quarters', short: 'Q', count: 4 }, ED.period || {});
+const PERIOD_NUMS = Array.from({ length: PERIOD.count }, (_, i) => i + 1);
+const pShort = (q) => `${PERIOD.short}${q}`;
+const pName = (q) => `${PERIOD.name} ${q}`;
+
 /* ================= Constants ================= */
 const GRADES = [3, 4, 5, 6, 7, 8, 9, 10];
 const GRADE_SLOT = { 7: 1, 8: 2, 9: 3, 10: 4, 3: 5, 4: 6, 5: 7, 6: 8 };
-const POSITIONS = ['Teacher I', 'Teacher II', 'Teacher III', 'Teacher IV', 'Teacher V', 'Teacher VI', 'Teacher VII', 'Master Teacher I', 'Master Teacher II', 'Master Teacher III', 'Master Teacher IV', 'Master Teacher V'];
-const SPECIALIZATIONS = ['Biology', 'Chemistry', 'Physics', 'Earth Science', 'General Science', 'Non-science major'];
-const SPEC_CLASS = { 'Biology': 'c1', 'Chemistry': 'c2', 'Physics': 'c3', 'Earth Science': 'c4', 'General Science': 'c5', 'Non-science major': 'c6' };
+const POSITIONS = ED.positions || ['Teacher I', 'Teacher II', 'Teacher III', 'Teacher IV', 'Teacher V', 'Teacher VI', 'Teacher VII', 'Master Teacher I', 'Master Teacher II', 'Master Teacher III', 'Master Teacher IV', 'Master Teacher V', 'Special Science Teacher I'];
+const SPECIALIZATIONS = ED.specializations || ['Biology', 'Chemistry', 'Physics', 'Earth Science', 'General Science', 'Non-science major'];
+const SPEC_CLASS = ED.specClass || { 'Biology': 'c1', 'Chemistry': 'c2', 'Physics': 'c3', 'Earth Science': 'c4', 'General Science': 'c5', 'Non-science major': 'c6' };
 const LEVELS = ['Secondary', 'Integrated', 'Elementary'];
 const ROLE_LABEL = { division: 'Division Science Supervisor', cid: 'CID', head: 'School Head', coord: 'Science Coordinator', teacher: 'Teacher' };
 const LEVEL_LABEL = { division: 'Division', school: 'School', grade: 'Grade level', teacher: 'Teacher' };
@@ -25,8 +35,12 @@ const ID_RE = /^[A-Za-z0-9_.\-]{1,60}$/;
 const SY_RE = /^\d{4}-\d{4}$/;
 
 function guessPeriod(d) {
-  const y = d.getFullYear(), m = d.getMonth() + 1;
+  const y = d.getFullYear(), m = d.getMonth() + 1, day = d.getDate();
   const sy = m >= 6 ? `${y}-${y + 1}` : `${y - 1}-${y}`;
+  if (PERIOD.count === 3) {
+    /* DO 009, s. 2026: Term 1 to mid-September, Term 2 to mid-December, Term 3 from January. */
+    return { sy, q: (m >= 6 && (m < 9 || (m === 9 && day <= 15))) ? 1 : m >= 9 ? 2 : 3 };
+  }
   const q = (m >= 6 && m <= 8) ? 1 : (m >= 9 && m <= 11) ? 2 : (m === 12 || m <= 2) ? 3 : 4;
   return { sy, q };
 }
@@ -47,8 +61,8 @@ const syLabel = (sy) => `SY ${syShort(sy)}`;
 const prevSY = (sy) => `${syStart(sy) - 1}-${syStart(sy)}`;
 const nextSY = (sy) => `${syStart(sy) + 1}-${syStart(sy) + 2}`;
 const pkey = (sy, q) => syStart(sy) * 10 + q;
-const prevPeriod = (sy, q) => (q > 1 ? [sy, q - 1] : [prevSY(sy), 4]);
-const periodLabel = (sy, q) => `${syLabel(sy)} · Q${q}`;
+const prevPeriod = (sy, q) => (q > 1 ? [sy, q - 1] : [prevSY(sy), PERIOD.count]);
+const periodLabel = (sy, q) => `${syLabel(sy)} · ${pShort(q)}`;
 const genId = (p) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const byName = (a, b) => String(a.name || '').localeCompare(String(b.name || ''));
 const tipAttr = (lines) => esc((lines || []).filter((l) => l != null && l !== '').map((l) => String(l).replace(/\|/g, '/')).join('|'));
@@ -74,7 +88,7 @@ function pool(rs) {
 }
 
 /* ================= UI state ================= */
-const PREF_KEY = 'scitrack.ui.v1';
+const PREF_KEY = ED.prefKey;
 function loadPrefs() { try { return JSON.parse(localStorage.getItem(PREF_KEY) || '{}') || {}; } catch (e) { return {}; } }
 const UI = Object.assign({
   view: 'dashboard', level: 'division', school: null, grade: null, teacher: null,
@@ -111,7 +125,7 @@ function settings() {
   return {
     target: Number.isFinite(target) && target > 0 && target <= 100 ? target : 75,
     sy: SY_RE.test(base.sy || '') ? base.sy : DEFAULT_PERIOD.sy,
-    q: [1, 2, 3, 4].includes(+base.q) ? +base.q : DEFAULT_PERIOD.q
+    q: PERIOD_NUMS.includes(+base.q) ? +base.q : DEFAULT_PERIOD.q
   };
 }
 function idx() {
@@ -177,7 +191,7 @@ const canSettings = (c) => c.all && writable();
 function encodedBy(c) {
   const bits = [ROLE_LABEL[c.role]];
   if (c.teacher) bits.push(c.teacher.name); else if (c.school) bits.push(c.school.name);
-  return bits.join(' · ') + (S.mode === 'sample' ? '' : ' (preview role)');
+  return bits.join(' · ') + (S.mode === 'sample' && !IS_PILOT ? '' : ' (preview role)');
 }
 
 /* ================= Small renderers ================= */
@@ -219,7 +233,7 @@ function spark(values) {
   const Y = (val) => (hi === lo ? H / 2 : p + (hi - val) / (hi - lo) * (H - 2 * p));
   let d = '', pen = false, last = -1;
   v.forEach((val, i) => { if (val == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${X(i).toFixed(1)},${Y(val).toFixed(1)}`; pen = true; last = i; });
-  return `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Trend over the last ${f.length} quarters"><path d="${d}"/><circle cx="${X(last).toFixed(1)}" cy="${Y(v[last]).toFixed(1)}" r="4"/></svg>`;
+  return `<svg class="spark" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Trend over the last ${f.length} ${PERIOD.plural}"><path d="${d}"/><circle cx="${X(last).toFixed(1)}" cy="${Y(v[last]).toFixed(1)}" r="4"/></svg>`;
 }
 function panel(id, title, sub, chartHtml, tableHtml, opts) {
   opts = opts || {};
@@ -306,6 +320,7 @@ function legend(items, target) {
   return `<ul class="legend">${list.map((s) => `<li><span class="key ${s.key || ''} ${s.c}"></span>${esc(s.name)}</li>`).join('')}</ul>`;
 }
 function lineChart(id, spec) {
+  if (!spec.series.some((x) => x.values.some(Number.isFinite))) return emptyChart(`No results yet for these ${PERIOD.plural}.`);
   CHARTS.set(id, spec);
   const leg = legend(spec.series.map((s) => ({ name: s.name, c: s.cls === 'cmp' ? 'ccmp' : 'c' + s.cls.slice(1) })), spec.target);
   return `${leg}<div class="lc" data-chart="${id}" style="height:${spec.height || 230}px" role="img" aria-label="${esc(spec.aria || 'Trend chart')}"></div>`;
@@ -320,7 +335,7 @@ function lineSVG(spec, W) {
   const H = spec.height || 230, m = { l: 34, r: 12, t: 16, b: 38 };
   const P = spec.periods, n = P.length;
   const vals = spec.series.flatMap((s) => s.values).filter(Number.isFinite);
-  if (!n || !vals.length) return emptyChart('No results yet for these quarters.');
+  if (!n || !vals.length) return emptyChart(`No results yet for these ${PERIOD.plural}.`);
   let lo = Math.min(...vals), hi = Math.max(...vals);
   if (Number.isFinite(spec.target)) { lo = Math.min(lo, spec.target); hi = Math.max(hi, spec.target); }
   lo = Math.max(0, Math.floor((lo - 4) / 10) * 10);
@@ -336,7 +351,7 @@ function lineSVG(spec, W) {
   }
   let xl = '';
   P.forEach(([sy, q], i) => {
-    xl += `<text class="ax" x="${x(i).toFixed(1)}" y="${H - m.b + 16}" text-anchor="middle">Q${q}</text>`;
+    xl += `<text class="ax" x="${x(i).toFixed(1)}" y="${H - m.b + 16}" text-anchor="middle">${pShort(q)}</text>`;
     if (i === 0 || P[i - 1][0] !== sy) xl += `<text class="ax ax2" x="${x(i).toFixed(1)}" y="${H - m.b + 31}" text-anchor="middle">${syShort(sy)}</text>`;
   });
   let tg = '';
@@ -371,7 +386,7 @@ function lineSVG(spec, W) {
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${g}${tg}${xl}${ss}${hb}</svg>`;
 }
 function trendTable(periods, series) {
-  return table([{ h: 'Quarter' }].concat(series.map((s) => ({ h: s.name, num: true }))),
+  return table([{ h: PERIOD.name }].concat(series.map((s) => ({ h: s.name, num: true }))),
     periods.map(([sy, q], i) => [esc(periodLabel(sy, q))].concat(series.map((s) => pctS(s.values[i])))));
 }
 function segbar(parts, unit) {
@@ -445,7 +460,7 @@ function viewDashboard() {
     }
   }
   const levelTabs = levels.length > 1 ? `<div class="seg-ctl" role="group" aria-label="Dashboard level">${levels.map((l) => `<button type="button" class="${UI.level === l ? 'on' : ''}" aria-pressed="${UI.level === l}" data-action="level" data-level="${l}">${LEVEL_LABEL[l]}</button>`).join('')}</div>` : '';
-  const period = selectHtml('f-sy', 'sy', I.sys.map((s) => [s, syLabel(s)]), sy, 'School year', true) + selectHtml('f-q', 'q', [1, 2, 3, 4].map((n) => [n, 'Quarter ' + n]), q, 'Quarter', true);
+  const period = selectHtml('f-sy', 'sy', I.sys.map((s) => [s, syLabel(s)]), sy, 'School year', true) + selectHtml('f-q', 'q', PERIOD_NUMS.map((n) => [n, pName(n)]), q, PERIOD.name, true);
   const filters = `<div class="filters">${levelTabs}<div class="filters-r">${scopeHtml}${period}</div></div>`;
   let body = '', title = '', eyebrow = '';
   if (UI.level === 'division') { title = 'Division overview'; eyebrow = 'All schools'; body = dashDivision(sy, q); }
@@ -457,10 +472,10 @@ function viewDashboard() {
 function curPeriod() {
   const st = settings(), I = idx();
   const sy = UI.sy && I.sys.includes(UI.sy) ? UI.sy : st.sy;
-  const q = [1, 2, 3, 4].includes(+UI.q) ? +UI.q : st.q;
+  const q = PERIOD_NUMS.includes(+UI.q) ? +UI.q : st.q;
   return { sy, q };
 }
-function prevLabel(sy, q) { const [ps, pq] = prevPeriod(sy, q); return ps === sy ? `Q${pq}` : `Q${pq} ${syShort(ps)}`; }
+function prevLabel(sy, q) { const [ps, pq] = prevPeriod(sy, q); return ps === sy ? pShort(pq) : `${pShort(pq)} ${syShort(ps)}`; }
 
 function attention(items) {
   const list = items.filter(Boolean);
@@ -471,7 +486,7 @@ function attention(items) {
 function heroCard(label, cur, prev, prevLbl, target, sparkVals, foot) {
   const body = cur
     ? `<div class="hero-s">${chip(cur.mps)}</div><div class="hero-s">${deltaHtml(cur, prev, prevLbl)}</div><div class="hero-s">${targetHtml(cur.mps, target)}</div>`
-    : '<p class="muted" style="margin:0">No results submitted for this quarter yet.</p>';
+    : `<p class="muted" style="margin:0">No results submitted for this ${PERIOD.lower} yet.</p>`;
   return `<section class="card hero-card" aria-label="${esc(label)}"><div class="hero-top"><div><p class="lbl">${esc(label)}</p><p class="hero-v">${cur ? pctS(cur.mps) : '—'}</p></div>${spark(sparkVals)}</div>${body}${foot ? `<p class="hero-f">${foot}</p>` : ''}</section>`;
 }
 const summary = (hero, items) => `<div class="summary">${hero}${attention(items)}</div>`;
@@ -483,8 +498,8 @@ function lmcAttn(rs) {
 }
 function missingAttn(missingN, totalN, q, action, where) {
   if (!totalN) return null;
-  if (!missingN) return { tone: 'good', html: `Every class has submitted its Q${q} result.` };
-  return { tone: 'warn', html: `<b>${plural(missingN, 'class', 'classes')}</b> ${missingN === 1 ? "hasn't" : "haven't"} submitted Q${q}${where ? `, most at ${esc(where)}` : ''}.`, action };
+  if (!missingN) return { tone: 'good', html: `Every class has submitted its ${pShort(q)} result.` };
+  return { tone: 'warn', html: `<b>${plural(missingN, 'class', 'classes')}</b> ${missingN === 1 ? "hasn't" : "haven't"} submitted ${pShort(q)}${where ? `, most at ${esc(where)}` : ''}.`, action };
 }
 const followBtn = (school, label) => `<button type="button" class="link-btn" data-action="follow-up" data-school="${esc(school)}">${esc(label || 'See missing classes')}</button>`;
 const belowAttn = (n, of, unit, target, names) => (of ? (n
@@ -532,12 +547,14 @@ function dashDivision(sy, q) {
   const counts = SPECIALIZATIONS.map((sp) => ({ label: sp, value: I.teachers.filter((t) => t.specialization === sp).length, cls: SPEC_CLASS[sp] }));
   const specTable = table([{ h: 'Specialization' }, { h: 'Teachers', num: true }, { h: 'Share', num: true }],
     counts.map((x) => [esc(x.label), x.value, tTotal ? Math.round(x.value / tTotal * 100) + '%' : '—']));
+  const specPanel = panel('d-spec', 'Science teachers by specialization', `${plural(tTotal, 'teacher')} on record.`, segbar(counts, 'teacher'), specTable, { wide: true, foot: tTotal && counts.some((x) => !x.value) ? `None on record: ${esc(counts.filter((x) => !x.value).map((x) => x.label).join(', '))}.` : '' });
+  if (!I.results.length) return summary(hero, items) + `<div class="panels">${specPanel}</div>`;
   return summary(hero, items) + `<div class="panels">
     ${panel('d-school', 'MPS by school', 'Select a school to open it.', schoolChart, schoolTable)}
     ${panel('d-grade', 'MPS by grade level', 'Select a grade to compare schools.', gradeChart, gradeTable)}
-    ${panel('d-trend', 'Trend by grade level', 'Pooled MPS each quarter.', lineChart('d-trend', { periods, series, target: st.target, aria: 'MPS by grade level over recent quarters' }), trendTable(periods, series))}
+    ${panel('d-trend', 'Trend by grade level', `Pooled MPS each ${PERIOD.lower}.`, lineChart('d-trend', { periods, series, target: st.target, aria: `MPS by grade level over recent ${PERIOD.plural}` }), trendTable(periods, series))}
     ${panel('d-lmc', 'Least mastered competencies', 'Ranked by how many sections reported each one.', lmcBlock(rs, 6), null)}
-    ${panel('d-spec', 'Science teachers by specialization', `${plural(tTotal, 'teacher')} on record.`, segbar(counts, 'teacher'), specTable, { wide: true })}
+    ${specPanel}
   </div>`;
 }
 
@@ -589,7 +606,7 @@ function dashSchool(sy, q, c, s) {
   return summary(hero, items) + `<div class="panels">
     ${panel('s-grade', 'MPS by grade level', 'Bars are this school. Ticks are the division average.', gradeChart, gradeTable)}
     ${panel('s-teacher', 'MPS by teacher', 'Pooled across each teacher\'s sections.', tChart, tTable)}
-    ${panel('s-trend', 'Trend', 'This school against the division.', lineChart('s-trend', { periods, series, target: st.target, aria: 'School MPS compared with the division over recent quarters' }), trendTable(periods, series))}
+    ${panel('s-trend', 'Trend', 'This school against the division.', lineChart('s-trend', { periods, series, target: st.target, aria: `School MPS compared with the division over recent ${PERIOD.plural}` }), trendTable(periods, series))}
     ${panel('s-lmc', 'Least mastered competencies', 'Ranked by how many sections reported each one.', lmcBlock(rs, 6), null)}
     ${panel('s-sec', 'Sections', `${plural(cls.length, 'class', 'classes')} in ${syLabel(sy)}. Missing results first.`, table([{ h: 'Class' }, { h: 'Teacher' }, { h: 'MPS', num: true }, { h: 'Descriptor' }], secRows, { empty: 'No classes for this school year.' }), null, { wide: true })}
   </div>`;
@@ -636,8 +653,8 @@ function dashGrade(sy, q, c, g) {
   if (!c.all) series.push({ name: `Division Grade ${g}`, cls: 'cmp', values: trendValues((r) => r.grade === g, periods) });
   return summary(hero, items) + `<div class="panels">
     ${panel('g-by', byTitle, bySub, byChart, byTable)}
-    ${panel('g-bands', 'Sections by mastery level', 'DepEd mastery descriptor of each section\'s MPS.', rs.length ? bandChart : emptyChart('No results yet for this quarter.'), bandTable)}
-    ${panel('g-trend', 'Trend', `Grade ${g} MPS each quarter.`, lineChart('g-trend', { periods, series, target: st.target, aria: `Grade ${g} MPS over recent quarters` }), trendTable(periods, series))}
+    ${panel('g-bands', 'Sections by mastery level', 'DepEd mastery descriptor of each section\'s MPS.', rs.length ? bandChart : emptyChart(`No results yet for this ${PERIOD.lower}.`), bandTable)}
+    ${panel('g-trend', 'Trend', `Grade ${g} MPS each ${PERIOD.lower}.`, lineChart('g-trend', { periods, series, target: st.target, aria: `Grade ${g} MPS over recent ${PERIOD.plural}` }), trendTable(periods, series))}
     ${panel('g-lmc', 'Least mastered competencies', `Grade ${g}, ranked by how many sections reported each one.`, lmcBlock(rs, 6), null)}
   </div>`;
 }
@@ -683,16 +700,30 @@ function dashTeacher(sy, q, c, t) {
   });
   const school = I.schoolById.get(t.school_id);
   const profile = `<dl class="dl"><dt>School</dt><dd>${esc(school ? school.name : '—')}</dd><dt>Position</dt><dd>${esc(t.position || '—')}</dd><dt>Specialization</dt><dd>${esc(t.specialization || '—')}${t.specialization === 'Non-science major' ? ' <span class="pill warn">Out of field</span>' : ''}</dd></dl>`
-    + table([{ h: 'Class' }, { h: 'Learners', num: true }, { h: `Q${q}` }, { h: '', act: true }], classRows, { empty: 'No classes this school year.' });
+    + table([{ h: 'Class' }, { h: 'Learners', num: true }, { h: pShort(q) }, { h: '', act: true }], classRows, { empty: 'No classes this school year.' });
   return summary(hero, items) + `<div class="panels">
-    ${panel('t-sec', 'MPS by section', `${syLabel(sy)}, Quarter ${q}.`, secChart, secTable)}
-    ${panel('t-trend', 'Trend', 'Against the division for the same grade levels.', lineChart('t-trend', { periods, series, target: st.target, aria: 'Teacher MPS compared with the division over recent quarters' }), trendTable(periods, series))}
-    ${panel('t-lmc', 'Least mastered competencies', 'From this teacher\'s item analysis this quarter.', lmcBlock(rs, 6), null)}
+    ${panel('t-sec', 'MPS by section', `${syLabel(sy)}, ${pName(q)}.`, secChart, secTable)}
+    ${panel('t-trend', 'Trend', 'Against the division for the same grade levels.', lineChart('t-trend', { periods, series, target: st.target, aria: `Teacher MPS compared with the division over recent ${PERIOD.plural}` }), trendTable(periods, series))}
+    ${panel('t-lmc', 'Least mastered competencies', `From this teacher's item analysis this ${PERIOD.lower}.`, lmcBlock(rs, 6), null)}
     ${panel('t-prof', 'Profile and classes', `${plural(cls.length, 'class', 'classes')} in ${syLabel(sy)}.`, profile, null)}
   </div>`;
 }
 
+function pilotChecklist() {
+  const I = idx(), st = settings();
+  if (I.results.length) return '';
+  const cls = I.classes.filter((x) => x.sy === st.sy);
+  const ph = cls.filter((x) => x.section === ED.placeholderSection).length;
+  const step = (done, text, action) => `<li class="${done ? 'done' : ''}"><span class="ck" aria-hidden="true">${done ? '✓' : ''}</span><span class="ck-t">${text}</span>${!done && action ? action : ''}</li>`;
+  return `<section class="card checklist" aria-labelledby="ck-h"><h2 id="ck-h">Getting started</h2><p class="help">The roster is loaded. Dashboards fill in after the first result.</p><ol>
+    ${step(true, `Roster loaded <span class="muted">(${plural(I.schools.length, 'school')}, ${plural(I.teachers.length, 'teacher')})</span>`)}
+    ${step(!ph, ph ? `Name the sections: ${plural(ph, 'class is', 'classes are')} still "${esc(ED.placeholderSection)}"` : 'Sections named', '<button type="button" class="link-btn" data-action="rec-goto" data-tab="classes">Open classes</button>')}
+    ${step(false, `Confirm the reporting period <span class="muted">(now ${esc(pName(st.q))}, ${esc(syLabel(st.sy))})</span>`, '<a class="link-btn" href="#setup">Open Setup</a>')}
+    ${step(false, 'Submit the first result', '<a class="link-btn" href="#submit">Submit results</a>')}
+  </ol></section>`;
+}
 function setupChecklist() {
+  if (IS_PILOT) return pilotChecklist();
   if (S.mode !== 'live') return '';
   const I = idx(), st = settings();
   const nS = I.schools.length, nT = I.teachers.length, nC = I.classes.filter((x) => x.sy === st.sy).length, nR = I.results.length;
@@ -702,16 +733,16 @@ function setupChecklist() {
     ${step(nS > 0, `Add schools <span class="muted">${nS ? '(' + nS + ')' : ''}</span>`, '<button type="button" class="link-btn" data-action="rec-goto" data-tab="schools">Add schools</button>')}
     ${step(nT > 0, `Add science teachers <span class="muted">${nT ? '(' + nT + ')' : ''}</span>`, '<button type="button" class="link-btn" data-action="rec-goto" data-tab="teachers">Add teachers</button>')}
     ${step(nC > 0, `Add classes for ${esc(syLabel(st.sy))} <span class="muted">${nC ? '(' + nC + ')' : ''}</span>`, '<button type="button" class="link-btn" data-action="rec-goto" data-tab="classes">Add classes</button>')}
-    ${step(false, 'Submit the first quarterly result', '<a class="link-btn" href="#submit">Submit results</a>')}
+    ${step(false, 'Submit the first result', '<a class="link-btn" href="#submit">Submit results</a>')}
   </ol></section>`;
 }
 
 function emptyStart(c) {
   const canSetup = canManage(c, 'schools');
   return `<div class="start card"><p class="eyebrow">Live data</p><h1>Set up your division</h1>
-    <p>There are no schools in live data yet. ${canSetup ? 'Add schools, teachers and classes in Records, or import them from a spreadsheet. Then teachers and coordinators submit quarterly results.' : 'Ask the Division Science Supervisor to add schools, teachers and classes first.'}</p>
+    <p>There are no schools in live data yet. ${canSetup ? 'Add schools, teachers and classes in Records, or import them from a spreadsheet. Then teachers and coordinators submit results each ' + PERIOD.lower + '.' : 'Ask the Division Science Supervisor to add schools, teachers and classes first.'}</p>
     <div class="row">${canSetup ? '<a class="btn" href="#records">Open Records</a>' : ''}<button type="button" class="btn-ghost" data-action="mode" data-mode="sample">View the sample division</button></div>
-    <ol class="steps"><li>Add schools: School ID, name, district.</li><li>Add the science teachers in each school.</li><li>Add classes: each teacher's sections for the school year.</li><li>Teachers or coordinators submit each quarter's MPS and least mastered competencies.</li></ol></div>`;
+    <ol class="steps"><li>Add schools: School ID, name, district.</li><li>Add the science teachers in each school.</li><li>Add classes: each teacher's sections for the school year.</li><li>Teachers or coordinators submit each ${PERIOD.lower}'s MPS and least mastered competencies.</li></ol></div>`;
 }
 
 /* ================= Submit results ================= */
@@ -739,7 +770,7 @@ function previewHtml() {
 function viewSubmit() {
   const I = idx(), c = ctx();
   if (!I.schools.length) return emptyStart(c);
-  const head = pageHead('Submit results', 'One result per section each quarter, with its least mastered competencies.');
+  const head = pageHead('Submit results', `One result per section each ${PERIOD.lower}, with its least mastered competencies.`);
   if (c.role === 'head') return head + '<div class="card"><div class="empty"><h2>School heads review results</h2><p>Science coordinators and teachers submit results. Use Dashboard and Submissions to follow your school.</p></div></div>';
   if (!writable()) return head + '<div class="card"><div class="empty"><h2>View only</h2><p>You can see live data, but not change it. Ask the page owner for edit access.</p></div></div>';
   const { sy: dsy, q: dq } = curPeriod();
@@ -761,9 +792,9 @@ function viewSubmit() {
   }).join('');
   const doneN = cls.filter((x) => I.resultByKey.has(`${x.id}|${FORM.sy}|${FORM.q}`)).length;
   const syOpts = [...new Set(I.sys.concat([FORM.sy]))].sort().reverse().map((s) => `<option value="${esc(s)}"${s === FORM.sy ? ' selected' : ''}>${esc(syLabel(s))}</option>`).join('');
-  const qOpts = [1, 2, 3, 4].map((n) => `<option value="${n}"${n === +FORM.q ? ' selected' : ''}>Q${n}</option>`).join('');
+  const qOpts = PERIOD_NUMS.map((n) => `<option value="${n}"${n === +FORM.q ? ' selected' : ''}>${pShort(n)}</option>`).join('');
   const list = `<aside class="card step-1" aria-labelledby="cl-h">
-    <div class="cl-head"><h2 id="cl-h">Classes</h2><div class="row"><label class="sr-only" for="f-sy2">School year</label><select id="f-sy2" data-f="sy">${syOpts}</select><label class="sr-only" for="f-q2">Quarter</label><select id="f-q2" data-f="q">${qOpts}</select></div></div>
+    <div class="cl-head"><h2 id="cl-h">Classes</h2><div class="row"><label class="sr-only" for="f-sy2">School year</label><select id="f-sy2" data-f="sy">${syOpts}</select><label class="sr-only" for="f-q2">${PERIOD.name}</label><select id="f-q2" data-f="q">${qOpts}</select></div></div>
     <p class="help">${doneN} of ${cls.length} submitted. Choose a class to enter or update its result.</p>${barMini(doneN, cls.length)}
     <ul class="class-list">${groups || '<li class="muted" style="padding:10px">No classes for this school year. Add them in Records.</li>'}</ul></aside>`;
 
@@ -812,8 +843,8 @@ function updateCompList(cl, q) {
   const dl = $('#compList');
   if (!dl) return;
   const names = new Set();
-  if (cl && typeof SCI_COMPETENCIES !== 'undefined' && SCI_COMPETENCIES[cl.grade] && SCI_COMPETENCIES[cl.grade][q]) SCI_COMPETENCIES[cl.grade][q].forEach((n) => names.add(n));
-  if (cl) idx().results.forEach((r) => { if (r.grade === cl.grade && r.quarter === +q) r.lmc.forEach((l) => { if (l && l.competency) names.add(String(l.competency)); }); });
+  if (cl && !ED.learnedCompetencies && typeof SCI_COMPETENCIES !== 'undefined' && SCI_COMPETENCIES[cl.grade] && SCI_COMPETENCIES[cl.grade][q]) SCI_COMPETENCIES[cl.grade][q].forEach((n) => names.add(n));
+  if (cl) idx().results.forEach((r) => { if (r.grade === cl.grade && (ED.learnedCompetencies || r.quarter === +q)) r.lmc.forEach((l) => { if (l && l.competency) names.add(String(l.competency)); }); });
   dl.innerHTML = [...names].slice(0, 80).map((n) => `<option value="${esc(n)}"></option>`).join('');
 }
 function validateForm(scoresOnly) {
@@ -858,7 +889,7 @@ async function saveForm() {
     return;
   }
   if (!canSubmit(c) || !inScope(cl, c)) { toast('This role cannot submit results for that class.', 'error'); return; }
-  const id = `R_${cl.id}_${FORM.sy}_Q${FORM.q}`;
+  const id = `R_${cl.id}_${FORM.sy}_${PERIOD.short}${FORM.q}`;
   const doc = { id, class_id: cl.id, sy: FORM.sy, quarter: +FORM.q, items, takers, mean: Math.round(mean * 10000) / 10000, lmc, encoded_by: encodedBy(c), encoded_at: new Date().toISOString() };
   const ok = await put('results', id, doc);
   if (!ok) return;
@@ -868,7 +899,7 @@ async function saveForm() {
   const keepItems = FORM.items;
   FORM = formFor(next ? next.id : '', FORM.sy, FORM.q);
   if (!FORM.editing) FORM.items = keepItems;
-  toast(`Saved Q${doc.quarter} result for ${savedLabel}.${next ? ' Next: ' + classLabel(next) + '.' : ' Every class in this list is submitted.'}`);
+  toast(`Saved ${pShort(doc.quarter)} result for ${savedLabel}.${next ? ' Next: ' + classLabel(next) + '.' : ' Every class in this list is submitted.'}`);
   render();
   if (next) { const f = $('#f-takers'); if (f && !isNarrow()) f.focus(); }
   if (isNarrow()) window.scrollTo(0, 0);
@@ -891,9 +922,9 @@ function viewTracker() {
   const complete = schools.filter((s) => cls.filter((x) => x.school_id === s.id).every((x) => done.has(x.id))).length;
   const filters = `<div class="filters"><span class="eyebrow" style="margin:0">Submission window</span><div class="filters-r">
     ${c.all ? selectHtml('f-tsch', 'track-school', [['all', 'All schools']].concat(I.schools.map((s) => [s.id, s.name])), sf, 'School', true) : ''}
-    ${selectHtml('f-sy', 'sy', I.sys.map((s) => [s, syLabel(s)]), sy, 'School year', true)}${selectHtml('f-q', 'q', [1, 2, 3, 4].map((n) => [n, 'Quarter ' + n]), q, 'Quarter', true)}</div></div>`;
+    ${selectHtml('f-sy', 'sy', I.sys.map((s) => [s, syLabel(s)]), sy, 'School year', true)}${selectHtml('f-q', 'q', PERIOD_NUMS.map((n) => [n, pName(n)]), q, PERIOD.name, true)}</div></div>`;
   const tiles = `<div class="tiles t3">
-    ${tile({ label: 'Submitted', value: `${done.size} <small>of ${cls.length} classes</small>`, sub: barMini(done.size, cls.length), sub2: `<span class="muted">${cls.length ? Math.round(done.size / cls.length * 100) : 0}% for Quarter ${q}</span>` })}
+    ${tile({ label: 'Submitted', value: `${done.size} <small>of ${cls.length} classes</small>`, sub: barMini(done.size, cls.length), sub2: `<span class="muted">${cls.length ? Math.round(done.size / cls.length * 100) : 0}% for ${pName(q)}</span>` })}
     ${tile({ label: 'Still missing', value: String(missing.length), sub: missing.length ? '<span class="pill warn"><span aria-hidden="true">●</span> Follow up</span>' : '<span class="pill good"><span aria-hidden="true">✓</span> Nothing missing</span>' })}
     ${tile({ label: c.role === 'teacher' ? 'Your classes' : 'Schools complete', value: c.role === 'teacher' ? String(cls.length) : `${complete} <small>of ${schools.length}</small>`, sub: `<span class="muted">${esc(syLabel(sy))}</span>` })}
   </div>`;
@@ -935,7 +966,7 @@ function viewTracker() {
   });
   const cols = [{ h: 'Class' }].concat(showSchool ? [{ h: 'School' }] : [], [{ h: 'Teacher' }, { h: 'Items', num: true }, { h: 'Takers', num: true }, { h: 'MPS', num: true }, { h: 'Descriptor' }, { h: 'Saved' }, { h: '', act: true }]);
   const resPanel = panel('tr-res', 'Classes and results', `${esc(periodLabel(sy, q))}. Missing classes are listed first.`, showCtl + table(cols, resRows, { empty: show === 'missing' ? 'Every class has submitted.' : show === 'done' ? 'No results submitted yet.' : 'No classes for this school year.' }), null, { wide: true });
-  return pageHead('Submissions', 'Who has submitted this quarter, and what is still missing.', c.all ? 'Division' : (c.school ? c.school.name : '')) + filters + tiles + `<div class="panels">${bySchool}${resPanel}</div>`;
+  return pageHead('Submissions', `Who has submitted this ${PERIOD.lower}, and what is still missing.`, c.all ? 'Division' : (c.school ? c.school.name : '')) + filters + tiles + `<div class="panels">${bySchool}${resPanel}</div>`;
 }
 
 /* ================= Records ================= */
@@ -1185,7 +1216,7 @@ async function runImport() {
   let done = 0, failed = 0;
   if (S.mode === 'sample') {
     good.forEach((o) => { const arr = S.sample[tab]; const i = arr.findIndex((x) => x.id === o.id); if (i >= 0) arr[i] = o; else arr.push(o); });
-    done = good.length; VERSION++;
+    done = good.length; VERSION++; pilotSave();
   } else {
     REC.importMsg = `Importing ${good.length} rows…`; render();
     const queue = good.slice();
@@ -1215,24 +1246,29 @@ function viewSetup() {
   const sysOpts = [...new Set([prevSY(st.sy), st.sy, nextSY(st.sy)].concat(I.sys))].sort().reverse();
   const periodForm = canSettings(c) ? `<form class="form" id="setForm" data-keep novalidate><div class="grid-3">
       <label class="fld" for="s-sy"><span>Current school year</span><select id="s-sy" data-s="sy">${sysOpts.map((s) => `<option value="${esc(s)}"${s === SETDRAFT.sy ? ' selected' : ''}>${esc(syLabel(s))}</option>`).join('')}</select></label>
-      <label class="fld" for="s-q"><span>Current quarter</span><select id="s-q" data-s="q">${[1, 2, 3, 4].map((n) => `<option value="${n}"${String(n) === SETDRAFT.q ? ' selected' : ''}>Quarter ${n}</option>`).join('')}</select></label>
+      <label class="fld" for="s-q"><span>Current ${PERIOD.lower}</span><select id="s-q" data-s="q">${PERIOD_NUMS.map((n) => `<option value="${n}"${String(n) === SETDRAFT.q ? ' selected' : ''}>${pName(n)}</option>`).join('')}</select></label>
       <label class="fld" for="s-t"><span>Target MPS (%)</span><input id="s-t" type="number" min="1" max="100" step="0.5" data-s="target" value="${esc(SETDRAFT.target)}"><small>Used for "below target" flags. Set it to your division's target.</small></label>
     </div><div class="form-ft"><button type="submit" class="btn">Save settings</button></div></form>`
     : `<p class="help">Current period: ${esc(periodLabel(st.sy, st.q))}. Target MPS: ${fmt0(st.target)}%. Only division staff can change these.</p>`;
   const ex = T.exportBox ? `<div class="card form" style="margin-top:12px"><h2>${esc(T.exportBox.filename)}</h2><p class="help">Downloads are not available here. Copy this text and paste it into a spreadsheet or a .csv file.</p><textarea id="exportText" readonly>${esc(T.exportBox.csv)}</textarea><div class="form-ft"><button type="button" class="btn" data-action="copy-export">Copy</button><button type="button" class="btn-ghost" data-action="close-export">Close</button></div></div>` : '';
   const exportBtns = [['schools', 'Schools'], ['teachers', 'Teachers'], ['classes', 'Classes'], ['results', 'Results'], ['lmc', 'Least mastered']].map(([k, l]) => `<button type="button" class="btn-ghost" data-action="export" data-table="${k}">${l} CSV</button>`).join('');
-  return pageHead('Setup', 'Data source, reporting period and exports.', ROLE_LABEL[c.role]) + `<div class="stack">
-    <section class="panel"><div class="panel-hd"><div><h2>Data</h2><p class="panel-sub">Showing: ${S.mode === 'live' ? 'live data' : 'the sample division'}.</p></div></div>${choice}</section>
+  const d0 = S.sample || {};
+  const pilotData = IS_PILOT ? `<section class="panel"><div class="panel-hd"><div><h2>Data on this computer</h2><p class="panel-sub">${plural((d0.schools || []).length, 'school')}, ${plural((d0.teachers || []).length, 'teacher')}, ${plural((d0.classes || []).length, 'class', 'classes')}, ${plural((d0.results || []).length, 'result')}.${STORAGE_OK ? (PILOT_SAVED_AT ? ' Last saved ' + esc(new Date(PILOT_SAVED_AT).toLocaleString()) + '.' : ' Nothing entered yet.') : ' <b>Not saved: this browser blocks storage.</b>'}</p></div></div>
+      <p class="help">Everything is saved in this browser only. Another computer or browser won't see it. Download a backup after each session; to continue on another computer, open this file there and restore the backup.</p>
+      <div class="row"><button type="button" class="btn" data-action="pilot-backup">Download backup</button><button type="button" class="btn-ghost" data-action="pilot-restore">Restore a backup</button><input type="file" id="restoreFile" accept=".json,application/json" hidden>
+      ${PILOT_RESET_ASK ? '<span class="row"><span>Delete every result and record change on this computer?</span><button type="button" class="btn-ghost btn-sm danger" data-action="pilot-reset-yes">Start over</button><button type="button" class="btn-ghost btn-sm" data-action="pilot-reset-no">Cancel</button></span>' : '<button type="button" class="link-btn danger" data-action="pilot-reset">Start over</button>'}</div></section>` : '';
+  const about = IS_PILOT ? (ED.about || []) : [
+      'This is a prototype for planning and small pilots. It is not an official DepEd system.',
+      '"Preview as" shows what each role would see. It is not a login: anyone you share this page with can switch roles. Real access control comes with the AppSheet version (sign-in and security filters).',
+      'Live data is stored with this page, not in your division\'s Google account. Don\'t enter learner names or other personal information.',
+      'Only people with edit access to this page can save live data. Others can view it.',
+      'MPS is pooled: total correct answers divided by total possible answers, across every learner who took the test. Descriptors follow DepEd\'s seven mastery levels (96–100 Mastered down to 0–4 Absolutely No Mastery).',
+      'The sample covers Grades 7–10 from SY 2025–26 Q1 to SY 2026–27 Q2, with Q2 still being submitted. Its competency names are examples.'];
+  return pageHead('Setup', IS_PILOT ? 'Backup, reporting period and exports.' : 'Data source, reporting period and exports.', ROLE_LABEL[c.role]) + `<div class="stack">
+    ${IS_PILOT ? pilotData : `<section class="panel"><div class="panel-hd"><div><h2>Data</h2><p class="panel-sub">Showing: ${S.mode === 'live' ? 'live data' : 'the sample division'}.</p></div></div>${choice}</section>`}
     <section class="panel"><div class="panel-hd"><div><h2>Reporting period and target</h2><p class="panel-sub">Dashboards and forms open on the current period.</p></div></div>${periodForm}</section>
     <section class="panel"><div class="panel-hd"><div><h2>Export</h2><p class="panel-sub">CSV files with the same columns as the SCI-TRACK Google Sheet, so data can move into AppSheet and Looker Studio. Exports include only what the current role can see.</p></div></div><div class="row">${exportBtns}</div>${ex}</section>
-    <section class="panel"><div class="panel-hd"><div><h2>About this beta</h2></div></div><ul class="bullets">
-      <li>This is a prototype for planning and small pilots. It is not an official DepEd system.</li>
-      <li>"Preview as" shows what each role would see. It is not a login: anyone you share this page with can switch roles. Real access control comes with the AppSheet version (sign-in and security filters).</li>
-      <li>Live data is stored with this page, not in your division's Google account. Don't enter learner names or other personal information.</li>
-      <li>Only people with edit access to this page can save live data. Others can view it.</li>
-      <li>MPS is pooled: total correct answers divided by total possible answers, across every learner who took the test. Descriptors follow DepEd's seven mastery levels (96–100 Mastered down to 0–4 Absolutely No Mastery).</li>
-      <li>The sample covers Grades 7–10 from SY 2025–26 Q1 to SY 2026–27 Q2, with Q2 still being submitted. Its competency names are examples.</li>
-    </ul></section>
+    <section class="panel"><div class="panel-hd"><div><h2>${IS_PILOT ? 'About this pilot' : 'About this beta'}</h2></div></div><ul class="bullets">${about.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></section>
   </div>`;
 }
 async function saveSettings() {
@@ -1241,7 +1277,7 @@ async function saveSettings() {
   const t = num(SETDRAFT.target);
   if (!(t > 0 && t <= 100)) { toast('Enter a target from 1 to 100.', 'error'); return; }
   const next = { sy: SETDRAFT.sy, q: +SETDRAFT.q, target: t };
-  if (S.mode === 'sample') { S.sample.settings = next; VERSION++; }
+  if (S.mode === 'sample') { S.sample.settings = next; VERSION++; pilotSave(); }
   else {
     try { await S.live.db.doc('config/settings').set(next); }
     catch (err) { dbError(err); return; }
@@ -1257,18 +1293,18 @@ function toCSV(headers, rows) { return [headers.map(csvCell).join(',')].concat(r
 function buildExport(name) {
   const I = idx(), c = ctx();
   const stamp = new Date().toISOString().slice(0, 10);
-  const pre = S.mode === 'sample' ? 'SCI-TRACK_SAMPLE_' : 'SCI-TRACK_';
+  const pre = IS_PILOT ? (ED.filePrefix || 'SCI-TRACK_PILOT_') : S.mode === 'sample' ? 'SCI-TRACK_SAMPLE_' : 'SCI-TRACK_';
   if (name === 'schools') return { filename: `${pre}Schools_${stamp}.csv`, csv: toCSV(['School_ID', 'School_Name', 'District', 'Level'], recScope('schools', c).map((s) => [s.id, s.name, s.district, s.level])) };
   if (name === 'teachers') return { filename: `${pre}Teachers_${stamp}.csv`, csv: toCSV(['Teacher_ID', 'Teacher_Name', 'School_ID', 'Position', 'Specialization'], recScope('teachers', c).map((t) => [t.id, t.name, t.school_id, t.position, t.specialization])) };
   if (name === 'classes') return { filename: `${pre}Classes_${stamp}.csv`, csv: toCSV(['Class_ID', 'School_Year', 'School_ID', 'Teacher_ID', 'Grade', 'Section', 'Learners'], recScope('classes', c).map((x) => [x.id, x.sy, x.school_id, x.teacher_id, x.grade, x.section, Number.isFinite(x.learners) ? x.learners : ''])) };
   const rs = I.results.filter((r) => inScope(r, c)).sort((a, b) => pkey(a.sy, a.quarter) - pkey(b.sy, b.quarter) || String(a.school_id).localeCompare(String(b.school_id)) || a.grade - b.grade);
   if (name === 'results') {
-    return { filename: `${pre}Results_${stamp}.csv`, csv: toCSV(['Result_ID', 'School_Year', 'Quarter', 'Class_ID', 'School_ID', 'Teacher_ID', 'Grade', 'Section', 'Items', 'Takers', 'Mean_Score', 'MPS', 'Descriptor', 'Encoded_By', 'Encoded_At'],
-      rs.map((r) => { const b = bandOf(r.mps); return [r.id, r.sy, 'Q' + r.quarter, r.class_id, r.school_id, r.teacher_id, r.grade, r.section, r.items, r.takers, r.mean, Number.isFinite(r.mps) ? Math.round(r.mps * 100) / 100 : '', b ? b.name : '', r.encoded_by || '', r.encoded_at || '']; })) };
+    return { filename: `${pre}Results_${stamp}.csv`, csv: toCSV(['Result_ID', 'School_Year', PERIOD.name, 'Class_ID', 'School_ID', 'Teacher_ID', 'Grade', 'Section', 'Items', 'Takers', 'Mean_Score', 'MPS', 'Descriptor', 'Encoded_By', 'Encoded_At'],
+      rs.map((r) => { const b = bandOf(r.mps); return [r.id, r.sy, pShort(r.quarter), r.class_id, r.school_id, r.teacher_id, r.grade, r.section, r.items, r.takers, r.mean, Number.isFinite(r.mps) ? Math.round(r.mps * 100) / 100 : '', b ? b.name : '', r.encoded_by || '', r.encoded_at || '']; })) };
   }
   const rows = [];
-  rs.forEach((r) => r.lmc.forEach((l, i) => rows.push([`${r.id}_L${i + 1}`, r.id, r.sy, 'Q' + r.quarter, r.school_id, r.teacher_id, r.grade, l.competency, l.pct])));
-  return { filename: `${pre}LMC_${stamp}.csv`, csv: toCSV(['LMC_ID', 'Result_ID', 'School_Year', 'Quarter', 'School_ID', 'Teacher_ID', 'Grade', 'Competency', 'Percent_Correct'], rows) };
+  rs.forEach((r) => r.lmc.forEach((l, i) => rows.push([`${r.id}_L${i + 1}`, r.id, r.sy, pShort(r.quarter), r.school_id, r.teacher_id, r.grade, l.competency, l.pct])));
+  return { filename: `${pre}LMC_${stamp}.csv`, csv: toCSV(['LMC_ID', 'Result_ID', 'School_Year', PERIOD.name, 'School_ID', 'Teacher_ID', 'Grade', 'Competency', 'Percent_Correct'], rows) };
 }
 let DL_PROMISE = null;
 function getDownloads() {
@@ -1277,9 +1313,21 @@ function getDownloads() {
   }
   return DL_PROMISE;
 }
+function blobDownload(filename, text, mime) {
+  try {
+    const url = URL.createObjectURL(new Blob([text], { type: mime || 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = filename; a.style.display = 'none';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+    return true;
+  } catch (e) { return false; }
+}
 async function exportTable(name) {
   const out = buildExport(name);
   const dl = await getDownloads();
+  /* Byte order mark so Excel reads names with ñ correctly. */
+  if (!dl && !window.claude && blobDownload(out.filename, '\ufeff' + out.csv)) { toast(`Downloaded ${out.filename}.`); return; }
   if (dl) {
     try { await dl.save({ filename: out.filename, data: out.csv }); toast(`Saved ${out.filename}.`); return; }
     catch (err) {
@@ -1295,6 +1343,57 @@ async function exportTable(name) {
   if (ta) { ta.focus(); ta.select(); }
 }
 
+/* ================= Pilot: browser storage, backup, restore ================= */
+let STORAGE_OK = true, PILOT_SAVED_AT = null, PILOT_RESET_ASK = false;
+function pilotFresh() { return JSON.parse(JSON.stringify(SCI_PILOT_DATA)); }
+function validPilot(d) { return !!d && ['schools', 'teachers', 'classes', 'results'].every((k) => Array.isArray(d[k])); }
+function pilotLoad() {
+  try {
+    localStorage.setItem(ED.storageKey + '.probe', '1'); localStorage.removeItem(ED.storageKey + '.probe');
+    const saved = JSON.parse(localStorage.getItem(ED.storageKey) || 'null');
+    if (validPilot(saved)) { PILOT_SAVED_AT = saved.saved_at || null; return saved; }
+  } catch (e) { STORAGE_OK = false; }
+  return pilotFresh();
+}
+function pilotState() {
+  const d = S.sample;
+  return { app: 'SCI-TRACK', edition: ED.id, v: 1, saved_at: new Date().toISOString(), schools: d.schools, teachers: d.teachers, classes: d.classes, results: d.results, settings: d.settings };
+}
+function pilotSave() {
+  if (!IS_PILOT) return;
+  const st = pilotState();
+  try { localStorage.setItem(ED.storageKey, JSON.stringify(st)); PILOT_SAVED_AT = st.saved_at; STORAGE_OK = true; }
+  catch (e) { if (STORAGE_OK) toast('This browser did not save the change. Download a backup from Setup now.', 'error'); STORAGE_OK = false; renderBanner(); }
+}
+function pilotBackup() {
+  const name = `${ED.filePrefix || 'SCI-TRACK_PILOT_'}backup_${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '')}.json`;
+  if (blobDownload(name, JSON.stringify(pilotState(), null, 1), 'application/json')) toast(`Downloaded ${name}. Keep it somewhere safe.`);
+  else toast('This browser blocked the download.', 'error');
+}
+function pilotRestore(file) {
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    let d = null;
+    try { d = JSON.parse(String(reader.result || '')); } catch (e) { d = null; }
+    if (!validPilot(d) || (d.edition && d.edition !== ED.id)) { toast('That file is not a backup from this pilot.', 'error'); return; }
+    S.sample = { schools: d.schools, teachers: d.teachers, classes: d.classes, results: d.results, settings: d.settings || pilotFresh().settings };
+    VERSION++; FORM = null; REC = freshRec(); SETDRAFT = null; UI.sy = null; UI.q = null;
+    pilotSave();
+    render();
+    toast(`Restored the backup from ${String(d.saved_at || '').slice(0, 10) || 'an earlier session'}: ${plural(d.results.length, 'result')}.`);
+  };
+  reader.onerror = () => toast('Could not read that file.', 'error');
+  reader.readAsText(file);
+}
+function pilotReset() {
+  S.sample = pilotFresh();
+  VERSION++; FORM = null; REC = freshRec(); SETDRAFT = null; UI.sy = null; UI.q = null; PILOT_RESET_ASK = false;
+  pilotSave();
+  render();
+  toast('Started over with the original roster.');
+}
+
 /* ================= Data writes ================= */
 async function put(coll, id, doc, quiet) {
   if (S.mode === 'sample') {
@@ -1302,6 +1401,7 @@ async function put(coll, id, doc, quiet) {
     const i = arr.findIndex((x) => x.id === id);
     if (i >= 0) arr[i] = doc; else arr.push(doc);
     VERSION++;
+    pilotSave();
     return true;
   }
   if (!S.live.db) { toast('Live data is not connected.', 'error'); return false; }
@@ -1314,7 +1414,7 @@ async function put(coll, id, doc, quiet) {
   }
 }
 async function remove(coll, id) {
-  if (S.mode === 'sample') { S.sample[coll] = S.sample[coll].filter((x) => x.id !== id); VERSION++; return true; }
+  if (S.mode === 'sample') { S.sample[coll] = S.sample[coll].filter((x) => x.id !== id); VERSION++; pilotSave(); return true; }
   if (!S.live.db) { toast('Live data is not connected.', 'error'); return false; }
   try { await S.live.db.collection(coll).doc(id).delete(); return true; }
   catch (err) { dbError(err); return false; }
@@ -1427,7 +1527,11 @@ function renderBanner() {
   if (!b) return;
   let h = '';
   const wrapB = (cls, msg, extra) => `<div class="banner ${cls}"><div class="wrap banner-in"><p>${msg}</p>${extra || ''}</div></div>`;
-  if (S.mode === 'sample') {
+  if (IS_PILOT) {
+    h = STORAGE_OK
+      ? wrapB('sample', `<strong>${esc(ED.name)}.</strong> Real roster. Results are saved in this browser only, on this device.`, '<a class="link-btn" href="#setup">Back up</a>')
+      : wrapB('warn', '<strong>Not saved.</strong> This browser is blocking storage, so changes will be lost when the page closes. Download a backup from Setup.', '<a class="link-btn" href="#setup">Back up</a>');
+  } else if (S.mode === 'sample') {
     const extra = S.live.db ? '<button type="button" class="link-btn" data-action="mode" data-mode="live">Use live data</button>' : '';
     h = wrapB('sample', '<strong>Sample data.</strong> A fictional division for trying SCI-TRACK. Nothing you change is saved.', extra);
   } else if (S.live.status === 'slow') h = wrapB('warn', 'Can\'t reach live data yet. What you see may be incomplete.');
@@ -1622,6 +1726,11 @@ function onClick(e) {
     }
     case 'rec-import': REC.importOpen = !REC.importOpen; REC.importMsg = ''; render(); if (REC.importOpen) { const f = $('#impText'); if (f) f.focus(); } break;
     case 'export': exportTable(el.dataset.table); break;
+    case 'pilot-backup': pilotBackup(); break;
+    case 'pilot-restore': { const f = $('#restoreFile'); if (f) { f.value = ''; f.click(); } break; }
+    case 'pilot-reset': PILOT_RESET_ASK = true; render(); break;
+    case 'pilot-reset-no': PILOT_RESET_ASK = false; render(); break;
+    case 'pilot-reset-yes': pilotReset(); break;
     case 'copy-export': {
       const ta = $('#exportText');
       if (!ta) break;
@@ -1744,6 +1853,7 @@ function onSubmit(e) {
 }
 function bindEvents() {
   document.addEventListener('click', onClick);
+  document.addEventListener('change', (e) => { if (e.target && e.target.id === 'restoreFile') pilotRestore(e.target.files && e.target.files[0]); });
   document.addEventListener('change', onChange);
   document.addEventListener('input', onInput);
   document.addEventListener('submit', onSubmit);
@@ -1781,13 +1891,20 @@ function bindEvents() {
 
 /* ================= Boot ================= */
 function boot() {
-  S.sample = generateSample();
+  if (IS_PILOT) {
+    S.sample = pilotLoad();
+    document.title = `SCI-TRACK · ${ED.name}`;
+    const tag = document.querySelector('.brand .beta');
+    if (tag) tag.textContent = ED.tag || 'Pilot';
+    const foot = document.querySelector('.foot .wrap');
+    if (foot && ED.footer) foot.textContent = ED.footer;
+  } else S.sample = generateSample();
   const h = location.hash.slice(1);
   if (VIEWS.includes(h)) UI.view = h;
   bindEvents();
   render();
   getDownloads();
-  connectLive();
+  if (!IS_PILOT) connectLive();
 }
 boot();
 })();

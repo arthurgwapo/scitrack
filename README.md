@@ -35,10 +35,21 @@ Results are stored per section, never per learner, so no learner personal data i
 - **Schools**: School_ID, School_Name, District, Level
 - **Teachers**: Teacher_ID, Teacher_Name, School_ID, Position, Specialization
 - **Classes**: Class_ID, School_Year, School_ID, Teacher_ID, Grade, Section, Learners
-- **Results**: one row per class per quarter: Items, Takers, Mean_Score, MPS, Descriptor
+- **Results**: one row per class per reporting period (quarter, or term from SY 2026–2027): Items, Takers, Mean_Score, MPS, Descriptor
 - **LMC**: least mastered competencies for each result: Competency, Percent_Correct
 
 Group MPS is pooled: total correct answers divided by total possible answers across every learner who took the test. Descriptors follow DepEd's seven mastery levels (96–100 Mastered down to 0–4 Absolutely No Mastery).
+
+## Division pilot builds
+
+A pilot edition embeds a real roster and uses DepEd's three-term calendar (DO 009, s. 2026). It opens straight from a computer's files and saves results in that browser, with backup and restore in Setup.
+
+```
+python3 tools/make_pilot_data.py private/SCI-TRACK_Baybay_roster_clean.xlsx private/baybay_pilot.js
+python3 build.py   # also writes private/SCI-TRACK_Baybay_Pilot.html
+```
+
+Rosters hold real personal data, so they and the built pilot stay in `private/`, which git ignores. Never commit them.
 
 ## Production path
 
@@ -46,6 +57,6 @@ The beta stores live data with the published page. The intended production stack
 
 ## Open assumptions
 
-- What is tracked (quarterly MPS and least mastered competencies) has not been confirmed with the Division Science Supervisor.
+- What is tracked (MPS and least mastered competencies each reporting period) has not been confirmed with the Division Science Supervisor.
 - The 75% MPS target is a configurable default, not a confirmed DepEd figure.
 - Competency names in the sample are examples, not an official list.
