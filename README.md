@@ -57,6 +57,30 @@ python3 build.py
 
 The pilot code lives in `private/pilot_code.txt`, which git ignores. To change it, delete that file and rebuild; a new code is made and the old links stop working.
 
+## Shared version (in progress)
+
+One database for the division, with sign-in. Step 1 (database and server code) is written and tested with fictional data. It is **not deployed**, and the screens do not use it yet.
+
+| Path | What it is |
+|---|---|
+| `db/schema.sql` | Neon (Postgres) tables and the `save_result` function |
+| `db/seed.mjs` | Loads the fictional sample division into an empty database |
+| `server/` | Sign-in check, validation and the API (`/api/me`, `/api/records`, `/api/results`) |
+| `functions/api/[[path]].js` | Cloudflare Pages Function that serves the API |
+
+Test against a Postgres database the tests are allowed to wipe:
+
+```
+TEST_DATABASE_URL=postgres://... npm test
+```
+
+To deploy:
+
+1. In Neon, run `db/schema.sql`, then `DATABASE_URL=... npm run seed`.
+2. In Clerk, add the session token claim `{"email": "{{user.primary_email_address}}"}`.
+3. In Cloudflare Pages, set `DATABASE_URL` (secret), `CLERK_ISSUER` and `APP_ORIGIN` (the site's address, no trailing slash).
+4. Add each invited person to the `users` table.
+
 ## Division pilot builds
 
 A pilot edition embeds a real roster and uses DepEd's three-term calendar (DO 009, s. 2026). It opens straight from a computer's files and saves results in that browser, with backup and restore in Setup.

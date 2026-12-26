@@ -12,3 +12,8 @@ ad/clips/
 
 # Real personal data: never commit
 private/
+
+# Server dependencies and local secrets
+node_modules/
+.dev.vars
+.env
