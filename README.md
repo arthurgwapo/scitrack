@@ -59,13 +59,13 @@ The pilot code lives in `private/pilot_code.txt`, which git ignores. To change i
 
 ## Shared version (in progress)
 
-One database for the division, with sign-in. Step 1 (database and server code) is written and tested with fictional data. It is **not deployed**, and the screens do not use it yet.
+One database for the division, with sign-in. Steps 1 and 2 (database, server code and access rules) are written and tested with fictional data. It is **not deployed**, and the screens do not use it yet.
 
 | Path | What it is |
 |---|---|
 | `db/schema.sql` | Neon (Postgres) tables and the `save_result` function |
 | `db/seed.mjs` | Loads the fictional sample division into an empty database |
-| `server/` | Sign-in check, validation and the API (`/api/me`, `/api/records`, `/api/results`) |
+| `server/` | Sign-in check, validation and the API (`/api/me`, `/api/records`, `/api/results`, and saving or deleting schools, teachers and classes) |
 | `functions/api/[[path]].js` | Cloudflare Pages Function that serves the API |
 
 Test against a Postgres database the tests are allowed to wipe:
@@ -79,7 +79,7 @@ To deploy:
 1. In Neon, run `db/schema.sql`, then `DATABASE_URL=... npm run seed`.
 2. In Clerk, add the session token claim `{"email": "{{user.primary_email_address}}"}`.
 3. In Cloudflare Pages, set `DATABASE_URL` (secret), `CLERK_ISSUER` and `APP_ORIGIN` (the site's address, no trailing slash).
-4. Add each invited person to the `users` table.
+4. Add each invited person to the `users` table. To remove access, set `active` to false.
 
 ## Division pilot builds
 

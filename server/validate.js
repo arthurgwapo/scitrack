@@ -24,3 +24,28 @@ export function validateResult(body) {
   if (Object.keys(errors).length) return { errors };
   return { value: { class_id, sy, quarter, items, takers, mean: Math.round(mean * 10000) / 10000, lmc } };
 }
+
+// The same fields as the app's record forms (TABLES in src/app.js). The id comes from the URL.
+export function validateRecord(table, id, body) {
+  const b = body && typeof body === 'object' ? body : {};
+  const errors = {}, value = { id };
+  const text = (k, required) => {
+    const v = b[k] === undefined || b[k] === null ? '' : b[k];
+    if (typeof v !== 'string' || v.includes('\0') || v.length > 160 || (required && !v.trim())) errors[k] = required ? 'Required, up to 160 characters.' : 'Up to 160 characters.';
+    else value[k] = v.trim();
+  };
+  const whole = (k, min, max, required) => {
+    const v = b[k] === undefined ? null : b[k];
+    if (v === null && !required) value[k] = null;
+    else if (Number.isInteger(v) && v >= min && v <= max) value[k] = v;
+    else errors[k] = `Enter a whole number from ${min} to ${max}.`;
+  };
+  if (table === 'schools') { text('name', true); text('district'); text('level'); }
+  if (table === 'teachers') { text('school_id', true); text('name', true); text('position'); text('specialization'); }
+  if (table === 'classes') {
+    text('sy', true); text('school_id', true); text('teacher_id', true); text('section', true);
+    if (value.sy && !/^\d{4}-\d{4}$/.test(value.sy)) errors.sy = 'Use a school year like 2026-2027.';
+    whole('grade', 3, 10, true); whole('learners', 1, 100, false);
+  }
+  return Object.keys(errors).length ? { errors } : { value };
+}

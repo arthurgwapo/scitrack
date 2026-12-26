@@ -34,6 +34,8 @@ create table users (
   role text not null check (role in ('division','cid','head','coord','teacher')),
   school_id text references schools(id),
   teacher_id text,
+  -- set false to remove access; rows stay so the change log still names them
+  active boolean not null default true,
   foreign key (teacher_id, school_id) references teachers (id, school_id),
   check (case
     when role in ('division','cid') then school_id is null and teacher_id is null
@@ -68,7 +70,7 @@ create table change_log (
   at timestamptz not null default now(),
   user_id int not null references users(id),
   action text not null,
-  result_id int not null,
+  record text not null,
   data jsonb not null
 );
 
@@ -92,9 +94,22 @@ begin
   select rid, t.n, t.x->>'competency', (t.x->>'pct')::numeric
   from jsonb_array_elements(p_lmc) with ordinality as t(x, n);
 
-  insert into change_log (user_id, action, result_id, data)
-  values (p_user, 'save_result', rid, jsonb_build_object(
+  insert into change_log (user_id, action, record, data)
+  values (p_user, 'save_results', rid::text, jsonb_build_object(
     'class_id', p_class, 'sy', p_sy, 'quarter', p_quarter,
     'items', p_items, 'takers', p_takers, 'mean', p_mean, 'lmc', p_lmc));
   return rid;
 end $$;
+
+-- Results belong to a class's year, grade and school, so those are fixed once it has results.
+create function keep_class_history() returns trigger language plpgsql as $$
+begin
+  if exists (select 1 from results where class_id = old.id) then
+    raise exception 'class has results' using errcode = 'foreign_key_violation';
+  end if;
+  return new;
+end $$;
+
+create trigger keep_class_history before update on classes for each row
+  when ((old.sy, old.grade, old.school_id) is distinct from (new.sy, new.grade, new.school_id))
+  execute function keep_class_history();
