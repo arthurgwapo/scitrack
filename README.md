@@ -78,7 +78,7 @@ TEST_DATABASE_URL=postgres://... npm run test:screens   # also needs Playwright
 
 To deploy:
 
-1. In Neon, run `db/schema.sql`, then `DATABASE_URL=... npm run seed`.
+1. In the Neon SQL Editor, run `db/schema.sql`, then `db/seed-fictional.sql` (or `DATABASE_URL=... npm run seed`).
 2. In Clerk, add the session token claim `{"email": "{{user.primary_email_address}}"}`.
 3. In Cloudflare Pages, set the build output folder to `web`, and set `DATABASE_URL` (secret), `CLERK_PUBLISHABLE_KEY`, `CLERK_ISSUER` and `APP_ORIGIN` (the site's address, no trailing slash).
 4. Add each invited person to the `users` table. To remove access, set `active` to false.
