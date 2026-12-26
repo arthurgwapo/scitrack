@@ -47,7 +47,14 @@ if pilot_js.exists():
     (ROOT / "private/SCI-TRACK_Baybay_Pilot.html").write_text(standalone(pout, "SCI-TRACK · Baybay Pilot"), encoding="utf-8")
     print("built offline pilot", len(pout), "bytes")
 
-# 3. website for GitHub Pages
+# 3. shared version for Cloudflare Pages: sign-in and one database, no data in the page
+shared = (ROOT / "src/shared.js").read_text(encoding="utf-8")
+(ROOT / "web").mkdir(exist_ok=True)
+(ROOT / "web/index.html").write_text(
+    standalone(bundle(shared + "\n" + sample + "\n" + app), "SCI-TRACK", '<meta name="robots" content="noindex">'), encoding="utf-8")
+print("built shared version web/index.html")
+
+# 4. website for GitHub Pages
 ALPHABET = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"  # no 0, 1, I, L or O, which people misread
 ITERATIONS = 600_000
 demo = {"id": "demo", "name": "Demo", "tag": "Demo", "prefKey": "scitrack.ui.demo.v1",

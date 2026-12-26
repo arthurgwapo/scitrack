@@ -59,26 +59,28 @@ The pilot code lives in `private/pilot_code.txt`, which git ignores. To change i
 
 ## Shared version (in progress)
 
-One database for the division, with sign-in. Steps 1 and 2 (database, server code and access rules) are written and tested with fictional data. It is **not deployed**, and the screens do not use it yet.
+One database for the division, with sign-in. Steps 1 to 3 (database, server code, access rules and screens) are written and tested with fictional data and a stand-in for Clerk. It is **not deployed**.
 
 | Path | What it is |
 |---|---|
 | `db/schema.sql` | Neon (Postgres) tables and the `save_result` function |
 | `db/seed.mjs` | Loads the fictional sample division into an empty database |
 | `server/` | Sign-in check, validation and the API (`/api/me`, `/api/records`, `/api/results`, and saving or deleting schools, teachers and classes) |
+| `src/shared.js`, `web/index.html` | Sign-in and server connection for the screens, and the built page (`python3 build.py`) |
 | `functions/api/[[path]].js` | Cloudflare Pages Function that serves the API |
 
 Test against a Postgres database the tests are allowed to wipe:
 
 ```
 TEST_DATABASE_URL=postgres://... npm test
+TEST_DATABASE_URL=postgres://... npm run test:screens   # also needs Playwright
 ```
 
 To deploy:
 
 1. In Neon, run `db/schema.sql`, then `DATABASE_URL=... npm run seed`.
 2. In Clerk, add the session token claim `{"email": "{{user.primary_email_address}}"}`.
-3. In Cloudflare Pages, set `DATABASE_URL` (secret), `CLERK_ISSUER` and `APP_ORIGIN` (the site's address, no trailing slash).
+3. In Cloudflare Pages, set the build output folder to `web`, and set `DATABASE_URL` (secret), `CLERK_PUBLISHABLE_KEY`, `CLERK_ISSUER` and `APP_ORIGIN` (the site's address, no trailing slash).
 4. Add each invited person to the `users` table. To remove access, set `active` to false.
 
 ## Division pilot builds

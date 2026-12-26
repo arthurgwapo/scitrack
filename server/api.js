@@ -15,10 +15,10 @@ async function records(db, user) {
     db('select id, name, district, level from schools where $1::boolean or id = $2 order by id', s.slice(0, 2)),
     db('select id, school_id, name, position, specialization from teachers t where $1::boolean or (t.school_id = $2 and ($3::text is null or t.id = $3)) order by id', s),
     db(`select id, sy, school_id, teacher_id, grade, section, learners from classes c where ${CLASS_SCOPE} order by id`, s),
-    db(`select r.class_id, r.sy, r.quarter, r.items, r.takers, r.mean::float8 as mean, r.encoded_at,
+    db(`select r.class_id, r.sy, r.quarter, r.items, r.takers, r.mean::float8 as mean, r.encoded_at, u.role as encoded_by,
           coalesce((select json_agg(json_build_object('competency', l.competency, 'pct', l.pct) order by l.position)
                     from lmc l where l.result_id = r.id), '[]') as lmc
-        from results r join classes c on c.id = r.class_id where ${CLASS_SCOPE} order by r.class_id, r.sy, r.quarter`, s),
+        from results r join classes c on c.id = r.class_id join users u on u.id = r.encoded_by where ${CLASS_SCOPE} order by r.class_id, r.sy, r.quarter`, s),
   ]);
   return { schools, teachers, classes, results };
 }
@@ -132,7 +132,7 @@ export async function handle(request, { db, authenticate }) {
   try {
     if (route === 'PUT /api/results') return await saveResult(db, user, request);
     if (route === 'DELETE /api/results') return await deleteResult(db, user, url.searchParams);
-    const record = /^\/api\/(schools|teachers|classes)\/([A-Za-z0-9_-]{1,64})$/.exec(url.pathname);
+    const record = /^\/api\/(schools|teachers|classes)\/([A-Za-z0-9_.-]{1,64})$/.exec(url.pathname);
     if (record && request.method === 'PUT') return await saveRecord(db, user, record[1], record[2], request);
     if (record && request.method === 'DELETE') return await deleteRecord(db, user, record[1], record[2]);
   } catch (error) {

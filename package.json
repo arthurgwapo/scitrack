@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test --test-concurrency=1 tests/*.test.mjs",
-    "seed": "node db/seed.mjs"
+    "seed": "node db/seed.mjs", "test:screens": "node tests/screens.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.2.2",

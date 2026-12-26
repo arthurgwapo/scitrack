@@ -675,13 +675,15 @@ if (typeof module !== 'undefined' && module.exports) {
 /* The website build embeds SCI_SITE instead: the demo plus a pilot whose roster stays encrypted until a pilot code opens it. */
 const SITE = typeof SCI_SITE !== 'undefined' ? SCI_SITE : null;
 const SITE_KEY = 'scitrack.site.v1';
+/* The shared build embeds SCI_SHARED (src/shared.js): people sign in and data lives on the server. */
+const SHARED = typeof SCI_SHARED !== 'undefined' ? SCI_SHARED : null;
 function siteRead() { try { return JSON.parse(localStorage.getItem(SITE_KEY) || '{}') || {}; } catch (e) { return {}; } }
 function siteWrite(o) { try { localStorage.setItem(SITE_KEY, JSON.stringify(Object.assign(siteRead(), o))); } catch (e) { /* storage unavailable */ } }
 function hashPilot() { try { const m = location.hash.match(/[#&]pilot=([^&]+)/); return m ? decodeURIComponent(m[1]) : ''; } catch (e) { return ''; } }
 const HASH_PILOT = SITE && SITE.pilot ? hashPilot() : '';
 const SITE_MODE = SITE ? (HASH_PILOT ? 'pilot' : (siteRead().mode === 'pilot' && !SITE.pilot ? '' : (siteRead().mode || ''))) : '';
 const ED = Object.assign({ id: 'sample', name: 'Sample division', prefKey: 'scitrack.ui.v1', storageKey: '', learnedCompetencies: false },
-  SITE ? (SITE_MODE === 'pilot' ? SITE.pilot.edition : (SITE.demo || {})) : (typeof SCI_EDITION !== 'undefined' ? SCI_EDITION : {}));
+  SHARED ? SHARED.edition : SITE ? (SITE_MODE === 'pilot' ? SITE.pilot.edition : (SITE.demo || {})) : (typeof SCI_EDITION !== 'undefined' ? SCI_EDITION : {}));
 const IS_PILOT = !!ED.storageKey;
 const IS_DEMO = !!SITE && !IS_PILOT;
 /* Reporting period: DepEd used four quarters until SY 2025-2026 and three terms from SY 2026-2027 (DO 009, s. 2026). */
@@ -866,11 +868,11 @@ function inScope(item, c) {
 const writable = () => S.mode === 'sample' || (!!S.live.db && S.live.canWrite !== false);
 const canSubmit = (c) => c.role !== 'head' && writable();
 const canManage = (c, table) => writable() && (c.all || (c.role === 'coord' && table !== 'schools'));
-const canSettings = (c) => c.all && writable();
+const canSettings = (c) => c.all && writable() && !SHARED;
 function encodedBy(c) {
   const bits = [ROLE_LABEL[c.role]];
   if (c.teacher) bits.push(c.teacher.name); else if (c.school) bits.push(c.school.name);
-  return bits.join(' · ') + (S.mode === 'sample' && !IS_PILOT ? '' : ' (preview role)');
+  return bits.join(' · ') + (SHARED || (S.mode === 'sample' && !IS_PILOT) ? '' : ' (preview role)');
 }
 
 /* ================= Small renderers ================= */
@@ -1937,7 +1939,7 @@ function viewSetup() {
       <label class="fld" for="s-q"><span>Current ${PERIOD.lower}</span><select id="s-q" data-s="q">${PERIOD_NUMS.map((n) => `<option value="${n}"${String(n) === SETDRAFT.q ? ' selected' : ''}>${pName(n)}</option>`).join('')}</select></label>
       <label class="fld" for="s-t"><span>Target MPS (%)</span><input id="s-t" type="number" min="1" max="100" step="0.5" data-s="target" value="${esc(SETDRAFT.target)}"><small>Used for "below target" flags. Set it to your division's target.</small></label>
     </div><div class="form-ft"><button type="submit" class="btn">Save settings</button></div></form>`
-    : `<p class="help">Current period: ${esc(periodLabel(st.sy, st.q))}. Target MPS: ${fmt0(st.target)}%. Only division staff can change these.</p>`;
+    : `<p class="help">Current period: ${esc(periodLabel(st.sy, st.q))}. Target MPS: ${fmt0(st.target)}%. ${SHARED ? 'The period follows today\'s date.' : 'Only division staff can change these.'}</p>`;
   const ex = T.exportBox ? `<div class="card form" style="margin-top:12px"><h2>${esc(T.exportBox.filename)}</h2><p class="help">Downloads are not available here. Copy this text and paste it into a spreadsheet or a .csv file.</p><textarea id="exportText" readonly>${esc(T.exportBox.csv)}</textarea><div class="form-ft"><button type="button" class="btn" data-action="copy-export">Copy</button><button type="button" class="btn-ghost" data-action="close-export">Close</button></div></div>` : '';
   const exportBtns = [['schools', 'Schools'], ['teachers', 'Teachers'], ['classes', 'Classes'], ['results', 'Results'], ['lmc', 'Least mastered']].map(([k, l]) => `<button type="button" class="btn-ghost" data-action="export" data-table="${k}">${l} CSV</button>`).join('');
   const d0 = S.sample || {};
@@ -1955,7 +1957,7 @@ function viewSetup() {
       'The sample covers Grades 7–10 from SY 2025–26 Q1 to SY 2026–27 Q2, with Q2 still being submitted. Its competency names are examples.'];
   return pageHead('Setup', IS_PILOT ? 'Backup, reporting period and exports.' : 'Data source, reporting period and exports.', ROLE_LABEL[c.role]) + `<div class="stack">
     ${IS_DEMO ? `<section class="panel"><div class="panel-hd"><div><h2>Demo</h2><p class="panel-sub">A fictional division with made-up scores, for presenting and trying SCI-TRACK.</p></div></div><div class="row">${SITE.pilot ? '<button type="button" class="btn" data-action="site-mode" data-mode="pilot">Open the pilot</button>' : ''}<button type="button" class="btn-ghost" data-action="site-mode" data-mode="">Back to the start page</button></div></section>` : ''}
-    ${IS_PILOT ? pilotData : IS_DEMO ? '' : `<section class="panel"><div class="panel-hd"><div><h2>Data</h2><p class="panel-sub">Showing: ${S.mode === 'live' ? 'live data' : 'the sample division'}.</p></div></div>${choice}</section>`}
+    ${IS_PILOT ? pilotData : IS_DEMO || SHARED ? '' : `<section class="panel"><div class="panel-hd"><div><h2>Data</h2><p class="panel-sub">Showing: ${S.mode === 'live' ? 'live data' : 'the sample division'}.</p></div></div>${choice}</section>`}
     <section class="panel"><div class="panel-hd"><div><h2>Reporting period and target</h2><p class="panel-sub">Dashboards and forms open on the current period.</p></div></div>${periodForm}</section>
     <section class="panel"><div class="panel-hd"><div><h2>Export</h2><p class="panel-sub">CSV files with the same columns as the SCI-TRACK Google Sheet, so data can move into AppSheet and Looker Studio. Exports include only what the current role can see.</p></div></div><div class="row">${exportBtns}</div>${ex}</section>
     <section class="panel"><div class="panel-hd"><div><h2>${IS_PILOT ? 'About this pilot' : 'About this beta'}</h2></div></div><ul class="bullets">${about.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></section>
@@ -2312,6 +2314,7 @@ async function remove(coll, id) {
   catch (err) { dbError(err); return false; }
 }
 function dbError(err) {
+  if (SHARED) { toast((err && err.message) || 'Could not save. Check your connection and try again.', 'error'); return; }
   const code = err && err.code;
   if (code === 'invalid_argument') { S.live.canWrite = false; toast('This change was refused. You may have view-only access to live data.', 'error'); render(); }
   else if (code === 'quota_exceeded') toast('The live data store is full. Delete old records, or move to the Google Sheet version.', 'error');
@@ -2321,6 +2324,17 @@ function dbError(err) {
 }
 
 /* ================= Live data connection ================= */
+async function connectShared() {
+  const { db, me } = await SHARED.start(ROLE_LABEL);
+  /* The server says who this is; the screens follow it. */
+  Object.assign(UI, { role: me.role, roleSchool: me.school_id, roleTeacher: me.teacher_id });
+  UI.level = me.role === 'teacher' ? 'teacher' : me.school_id ? 'school' : 'division';
+  UI.school = me.school_id || UI.school;
+  S.live.db = db;
+  S.live.autoChecked = true;
+  $('#main').innerHTML = '<div class="empty"><h2>Loading SCI-TRACK…</h2></div>';
+  subscribeLive(db);
+}
 async function connectLive() {
   const C0 = window.claude;
   if (!C0 || typeof C0.use !== 'function') { S.live.status = 'unavailable'; afterLiveChange(); return; }
@@ -2332,6 +2346,9 @@ async function connectLive() {
     const u = await C0.use('user');
     if (u) { const w = await u.can('data.write'); S.live.canWrite = (w === null || w === undefined) ? null : !!w; }
   } catch (e) { /* unknown write level: let refused writes decide */ }
+  subscribeLive(db);
+}
+function subscribeLive(db) {
   S.live.timer = setTimeout(() => { if (S.live.status === 'connecting') { S.live.status = 'slow'; afterLiveChange(); } }, 10000);
   COLLECTIONS.forEach((name) => {
     try {
@@ -2412,6 +2429,7 @@ function renderHeader() {
   } else { sc.hidden = true; sc.innerHTML = ''; }
   const short = { division: 'Division Supervisor', cid: 'CID', head: 'School Head', coord: 'Coordinator', teacher: 'Teacher' }[UI.role];
   const who = c.teacher ? c.teacher.name : (c.school && !c.all ? shortName(c.school.name) : '');
+  $('#preview').hidden = !!SHARED; /* no "Preview as": the sign-in decides the role */
   $('#previewLabel').textContent = short + (who ? ' · ' + who : '');
 }
 function renderBanner() {
@@ -2419,7 +2437,12 @@ function renderBanner() {
   if (!b) return;
   let h = '';
   const wrapB = (cls, msg, extra) => `<div class="banner ${cls}"><div class="wrap banner-in"><p>${msg}</p>${extra || ''}</div></div>`;
-  if (IS_PILOT) {
+  if (SHARED) {
+    const out = '<button type="button" class="link-btn" data-action="sign-out">Sign out</button>';
+    h = S.live.status === 'slow' || S.live.status === 'error'
+      ? wrapB('warn', 'Can\'t reach the server. What you see may be out of date.', out)
+      : wrapB('info', `Signed in as <strong>${esc($('#previewLabel').textContent)}</strong>.`, out);
+  } else if (IS_PILOT) {
     const c = ctx();
     const act = c.all ? '<button type="button" class="link-btn" data-action="pkg-add">Add results</button>' : c.role === 'head' ? '' : '<button type="button" class="link-btn" data-action="pkg-send">Send results</button>';
     h = STORAGE_OK
@@ -2571,6 +2594,7 @@ function onClick(e) {
       break;
     }
     case 'step-back': FORM.step = Math.max(1, (FORM.step || 2) - 1); FORM.errors = {}; render(); window.scrollTo(0, 0); break;
+    case 'sign-out': SHARED.signOut(); break;
     case 'preview-toggle': { const p = $('#preview'); const open = !p.classList.contains('open'); p.classList.toggle('open', open); el.setAttribute('aria-expanded', String(open)); if (open) { const r = $('#roleSel'); if (r) r.focus(); } break; }
     case 'follow-up': UI.trackSchool = el.dataset.school || 'all'; T.trackShow = 'missing'; go('tracker'); break;
     case 'rec-goto': UI.recTab = el.dataset.tab; REC = freshRec(); go('records'); break;
@@ -2802,6 +2826,17 @@ function bindEvents() {
 /* ================= Boot ================= */
 function boot() {
   bindEvents();
+  if (SHARED) {
+    S.mode = 'live';
+    S.sample = { schools: [], teachers: [], classes: [], results: [] };
+    $('#preview').hidden = true;
+    const tag = $('.brand .beta'); if (tag) tag.textContent = ED.tag;
+    const foot = $('.foot .wrap'); if (foot) foot.textContent = ED.footer;
+    const h = location.hash.slice(1); if (VIEWS.includes(h)) UI.view = h;
+    getDownloads();
+    connectShared();
+    return;
+  }
   if (SITE && !SITE_MODE) { renderGate('entry'); return; }
   if (IS_PILOT && !pilotHasData()) { siteWrite({ mode: 'pilot' }); renderGate('unlock'); if (HASH_PILOT) tryUnlock(HASH_PILOT); return; }
   if (HASH_PILOT) { siteWrite({ mode: 'pilot' }); stripPilotHash(); }

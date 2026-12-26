@@ -6,6 +6,8 @@ import { clerkAuth } from '../../server/auth.js';
 let authenticate;
 
 export async function onRequest({ request, env }) {
+  // Public by design: the page needs it to show the sign-in form.
+  if (new URL(request.url).pathname === '/api/config') return Response.json({ clerkPublishableKey: env.CLERK_PUBLISHABLE_KEY });
   try {
     authenticate ||= clerkAuth({ issuer: env.CLERK_ISSUER, origin: env.APP_ORIGIN });
     const sql = neon(env.DATABASE_URL);
