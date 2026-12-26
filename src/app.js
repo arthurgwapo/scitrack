@@ -3,8 +3,18 @@
 
 /* ================= Edition ================= */
 /* The sample beta by default. A build can embed SCI_EDITION, for example a division pilot with real records. */
-const ED = Object.assign({ id: 'sample', name: 'Sample division', prefKey: 'scitrack.ui.v1', storageKey: '', learnedCompetencies: false }, typeof SCI_EDITION !== 'undefined' ? SCI_EDITION : {});
+/* The website build embeds SCI_SITE instead: the demo plus a pilot whose roster stays encrypted until a pilot code opens it. */
+const SITE = typeof SCI_SITE !== 'undefined' ? SCI_SITE : null;
+const SITE_KEY = 'scitrack.site.v1';
+function siteRead() { try { return JSON.parse(localStorage.getItem(SITE_KEY) || '{}') || {}; } catch (e) { return {}; } }
+function siteWrite(o) { try { localStorage.setItem(SITE_KEY, JSON.stringify(Object.assign(siteRead(), o))); } catch (e) { /* storage unavailable */ } }
+function hashPilot() { try { const m = location.hash.match(/[#&]pilot=([^&]+)/); return m ? decodeURIComponent(m[1]) : ''; } catch (e) { return ''; } }
+const HASH_PILOT = SITE && SITE.pilot ? hashPilot() : '';
+const SITE_MODE = SITE ? (HASH_PILOT ? 'pilot' : (siteRead().mode === 'pilot' && !SITE.pilot ? '' : (siteRead().mode || ''))) : '';
+const ED = Object.assign({ id: 'sample', name: 'Sample division', prefKey: 'scitrack.ui.v1', storageKey: '', learnedCompetencies: false },
+  SITE ? (SITE_MODE === 'pilot' ? SITE.pilot.edition : (SITE.demo || {})) : (typeof SCI_EDITION !== 'undefined' ? SCI_EDITION : {}));
 const IS_PILOT = !!ED.storageKey;
+const IS_DEMO = !!SITE && !IS_PILOT;
 /* Reporting period: DepEd used four quarters until SY 2025-2026 and three terms from SY 2026-2027 (DO 009, s. 2026). */
 const PERIOD = Object.assign({ name: 'Quarter', lower: 'quarter', plural: 'quarters', short: 'Q', count: 4 }, ED.period || {});
 const PERIOD_NUMS = Array.from({ length: PERIOD.count }, (_, i) => i + 1);
@@ -477,6 +487,13 @@ function curPeriod() {
 }
 function prevLabel(sy, q) { const [ps, pq] = prevPeriod(sy, q); return ps === sy ? pShort(pq) : `${pShort(pq)} ${syShort(ps)}`; }
 
+function startPanel(division) {
+  const c = ctx();
+  const acts = [];
+  if (IS_PILOT && division && c.all) acts.push('<button type="button" class="btn" data-action="pkg-add">Add results from schools</button>');
+  if (canSubmit(c)) acts.push(`<a class="${acts.length ? 'btn-ghost' : 'btn'}" href="#submit">Enter a result</a>`);
+  return `<section class="panel wide start-panel"><div class="panel-hd"><div><h2>No scores yet</h2><p class="panel-sub">Charts by ${division ? 'school, ' : ''}grade level, teacher and competency appear here once the first results come in.</p></div></div>${acts.length ? `<div class="row">${acts.join('')}</div>` : ''}</section>`;
+}
 function attention(items) {
   const list = items.filter(Boolean);
   if (!list.length) return '';
@@ -548,7 +565,7 @@ function dashDivision(sy, q) {
   const specTable = table([{ h: 'Specialization' }, { h: 'Teachers', num: true }, { h: 'Share', num: true }],
     counts.map((x) => [esc(x.label), x.value, tTotal ? Math.round(x.value / tTotal * 100) + '%' : '—']));
   const specPanel = panel('d-spec', 'Science teachers by specialization', `${plural(tTotal, 'teacher')} on record.`, segbar(counts, 'teacher'), specTable, { wide: true, foot: tTotal && counts.some((x) => !x.value) ? `None on record: ${esc(counts.filter((x) => !x.value).map((x) => x.label).join(', '))}.` : '' });
-  if (!I.results.length) return summary(hero, items) + `<div class="panels">${specPanel}</div>`;
+  if (!I.results.length) return summary(hero, items) + `<div class="panels">${startPanel(true)}${specPanel}</div>`;
   return summary(hero, items) + `<div class="panels">
     ${panel('d-school', 'MPS by school', 'Select a school to open it.', schoolChart, schoolTable)}
     ${panel('d-grade', 'MPS by grade level', 'Select a grade to compare schools.', gradeChart, gradeTable)}
@@ -603,6 +620,8 @@ function dashSchool(sy, q, c, s) {
     const r = done.get(x.id), t = I.teacherById.get(x.teacher_id);
     return [esc(classLabel(x)), esc(t ? t.name : '—'), r ? pctS(r.mps) : '—', r ? chip(r.mps, true) : statusPill(false)];
   });
+  if (!I.results.some(inS)) return summary(hero, items) + `<div class="panels">${startPanel(false)}
+    ${panel('s-sec', 'Sections', `${plural(cls.length, 'class', 'classes')} in ${syLabel(sy)}.`, table([{ h: 'Class' }, { h: 'Teacher' }, { h: 'MPS', num: true }, { h: 'Descriptor' }], secRows, { empty: 'No classes for this school year.' }), null, { wide: true })}</div>`;
   return summary(hero, items) + `<div class="panels">
     ${panel('s-grade', 'MPS by grade level', 'Bars are this school. Ticks are the division average.', gradeChart, gradeTable)}
     ${panel('s-teacher', 'MPS by teacher', 'Pooled across each teacher\'s sections.', tChart, tTable)}
@@ -966,7 +985,7 @@ function viewTracker() {
   });
   const cols = [{ h: 'Class' }].concat(showSchool ? [{ h: 'School' }] : [], [{ h: 'Teacher' }, { h: 'Items', num: true }, { h: 'Takers', num: true }, { h: 'MPS', num: true }, { h: 'Descriptor' }, { h: 'Saved' }, { h: '', act: true }]);
   const resPanel = panel('tr-res', 'Classes and results', `${esc(periodLabel(sy, q))}. Missing classes are listed first.`, showCtl + table(cols, resRows, { empty: show === 'missing' ? 'Every class has submitted.' : show === 'done' ? 'No results submitted yet.' : 'No classes for this school year.' }), null, { wide: true });
-  return pageHead('Submissions', `Who has submitted this ${PERIOD.lower}, and what is still missing.`, c.all ? 'Division' : (c.school ? c.school.name : '')) + filters + tiles + `<div class="panels">${bySchool}${resPanel}</div>`;
+  return pageHead('Submissions', `Who has submitted this ${PERIOD.lower}, and what is still missing.`, c.all ? 'Division' : (c.school ? c.school.name : '')) + pkgCard(c) + filters + tiles + `<div class="panels">${bySchool}${resPanel}</div>`;
 }
 
 /* ================= Records ================= */
@@ -1256,8 +1275,9 @@ function viewSetup() {
   const pilotData = IS_PILOT ? `<section class="panel"><div class="panel-hd"><div><h2>Data on this computer</h2><p class="panel-sub">${plural((d0.schools || []).length, 'school')}, ${plural((d0.teachers || []).length, 'teacher')}, ${plural((d0.classes || []).length, 'class', 'classes')}, ${plural((d0.results || []).length, 'result')}.${STORAGE_OK ? (PILOT_SAVED_AT ? ' Last saved ' + esc(new Date(PILOT_SAVED_AT).toLocaleString()) + '.' : ' Nothing entered yet.') : ' <b>Not saved: this browser blocks storage.</b>'}</p></div></div>
       <p class="help">Everything is saved in this browser only. Another computer or browser won't see it. Download a backup after each session; to continue on another computer, open this file there and restore the backup.</p>
       <div class="row"><button type="button" class="btn" data-action="pilot-backup">Download backup</button><button type="button" class="btn-ghost" data-action="pilot-restore">Restore a backup</button><input type="file" id="restoreFile" accept=".json,application/json" hidden>
+      ${SITE ? (PILOT_REMOVE_ASK ? '<span class="row"><span>Remove the pilot and its results from this device?</span><button type="button" class="btn-ghost btn-sm danger" data-action="pilot-remove-yes">Remove</button><button type="button" class="btn-ghost btn-sm" data-action="pilot-remove-no">Cancel</button></span>' : '<button type="button" class="link-btn danger" data-action="pilot-remove">Remove from this device</button>') : ''}
       ${PILOT_RESET_ASK ? '<span class="row"><span>Delete every result and record change on this computer?</span><button type="button" class="btn-ghost btn-sm danger" data-action="pilot-reset-yes">Start over</button><button type="button" class="btn-ghost btn-sm" data-action="pilot-reset-no">Cancel</button></span>' : '<button type="button" class="link-btn danger" data-action="pilot-reset">Start over</button>'}</div></section>` : '';
-  const about = IS_PILOT ? (ED.about || []) : [
+  const about = (IS_PILOT || ED.about) ? (ED.about || []) : [
       'This is a prototype for planning and small pilots. It is not an official DepEd system.',
       '"Preview as" shows what each role would see. It is not a login: anyone you share this page with can switch roles. Real access control comes with the AppSheet version (sign-in and security filters).',
       'Live data is stored with this page, not in your division\'s Google account. Don\'t enter learner names or other personal information.',
@@ -1265,7 +1285,8 @@ function viewSetup() {
       'MPS is pooled: total correct answers divided by total possible answers, across every learner who took the test. Descriptors follow DepEd\'s seven mastery levels (96–100 Mastered down to 0–4 Absolutely No Mastery).',
       'The sample covers Grades 7–10 from SY 2025–26 Q1 to SY 2026–27 Q2, with Q2 still being submitted. Its competency names are examples.'];
   return pageHead('Setup', IS_PILOT ? 'Backup, reporting period and exports.' : 'Data source, reporting period and exports.', ROLE_LABEL[c.role]) + `<div class="stack">
-    ${IS_PILOT ? pilotData : `<section class="panel"><div class="panel-hd"><div><h2>Data</h2><p class="panel-sub">Showing: ${S.mode === 'live' ? 'live data' : 'the sample division'}.</p></div></div>${choice}</section>`}
+    ${IS_DEMO ? `<section class="panel"><div class="panel-hd"><div><h2>Demo</h2><p class="panel-sub">A fictional division with made-up scores, for presenting and trying SCI-TRACK.</p></div></div><div class="row">${SITE.pilot ? '<button type="button" class="btn" data-action="site-mode" data-mode="pilot">Open the pilot</button>' : ''}<button type="button" class="btn-ghost" data-action="site-mode" data-mode="">Back to the start page</button></div></section>` : ''}
+    ${IS_PILOT ? pilotData : IS_DEMO ? '' : `<section class="panel"><div class="panel-hd"><div><h2>Data</h2><p class="panel-sub">Showing: ${S.mode === 'live' ? 'live data' : 'the sample division'}.</p></div></div>${choice}</section>`}
     <section class="panel"><div class="panel-hd"><div><h2>Reporting period and target</h2><p class="panel-sub">Dashboards and forms open on the current period.</p></div></div>${periodForm}</section>
     <section class="panel"><div class="panel-hd"><div><h2>Export</h2><p class="panel-sub">CSV files with the same columns as the SCI-TRACK Google Sheet, so data can move into AppSheet and Looker Studio. Exports include only what the current role can see.</p></div></div><div class="row">${exportBtns}</div>${ex}</section>
     <section class="panel"><div class="panel-hd"><div><h2>${IS_PILOT ? 'About this pilot' : 'About this beta'}</h2></div></div><ul class="bullets">${about.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></section>
@@ -1344,8 +1365,16 @@ async function exportTable(name) {
 }
 
 /* ================= Pilot: browser storage, backup, restore ================= */
-let STORAGE_OK = true, PILOT_SAVED_AT = null, PILOT_RESET_ASK = false;
-function pilotFresh() { return JSON.parse(JSON.stringify(SCI_PILOT_DATA)); }
+let STORAGE_OK = true, PILOT_SAVED_AT = null, PILOT_RESET_ASK = false, PILOT_REMOVE_ASK = false;
+function pilotFresh() {
+  if (typeof SCI_PILOT_DATA !== 'undefined') return JSON.parse(JSON.stringify(SCI_PILOT_DATA));
+  try { const b = JSON.parse(localStorage.getItem(ED.storageKey + '.base') || 'null'); if (validPilot(b)) return b; } catch (e) { /* storage unavailable */ }
+  return { schools: [], teachers: [], classes: [], results: [], settings: {} };
+}
+function pilotHasData() {
+  if (typeof SCI_PILOT_DATA !== 'undefined') return true;
+  try { return validPilot(JSON.parse(localStorage.getItem(ED.storageKey) || 'null')) || validPilot(JSON.parse(localStorage.getItem(ED.storageKey + '.base') || 'null')); } catch (e) { return false; }
+}
 function validPilot(d) { return !!d && ['schools', 'teachers', 'classes', 'results'].every((k) => Array.isArray(d[k])); }
 function pilotLoad() {
   try {
@@ -1392,6 +1421,200 @@ function pilotReset() {
   pilotSave();
   render();
   toast('Started over with the original roster.');
+}
+
+/* ================= Website gate: demo or pilot ================= */
+let GATE = null, GATE_DATA = null;
+function renderGate(kind, msg) {
+  GATE = kind;
+  document.body.setAttribute('data-gate', kind);
+  const tag = document.querySelector('.brand .beta');
+  if (tag) tag.textContent = kind === 'entry' ? 'Beta' : (ED.tag || 'Pilot');
+  let h = '';
+  if (kind === 'entry') {
+    document.title = 'SCI-TRACK';
+    const p = SITE.pilot && SITE.pilot.edition;
+    h = `<div class="gate"><p class="eyebrow">SCI-TRACK</p><h1>Science results for the whole division, in one place</h1>
+      <p class="gate-sub">Schools submit each section's MPS and least mastered competencies. Supervisors see who has submitted, how each school is doing, and where learners struggle.</p>
+      <div class="gate-cards">
+        <button type="button" class="gate-card" data-action="site-mode" data-mode="demo"><span class="gate-k">Demo</span><b>Explore the demo</b><span>A fictional division with a full year of results. Good for presenting. Nothing is saved.</span></button>
+        ${p ? `<button type="button" class="gate-card" data-action="site-mode" data-mode="pilot"><span class="gate-k">Pilot</span><b>Open the ${esc(p.name)}</b><span>The real ${esc(p.division || '')} roster. You need the pilot code or link from the division.</span></button>` : ''}
+      </div><p class="gate-foot">A prototype for planning and pilots. Not an official DepEd system.</p></div>`;
+  } else if (kind === 'unlock') {
+    document.title = `SCI-TRACK · ${ED.name}`;
+    h = `<form class="gate gate-narrow card form" id="unlockForm" novalidate><p class="eyebrow">${esc(ED.name)}</p><h1>Enter the pilot code</h1>
+      <p class="gate-sub">The division gives this code, or a pilot link, to pilot schools. The roster stays encrypted until you enter it.</p>
+      <label class="fld${msg ? ' has-err' : ''}" for="u-code"><span>Pilot code</span><input id="u-code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX">${msg ? `<span class="err" role="alert">${esc(msg)}</span>` : ''}</label>
+      <div class="form-ft"><button type="submit" class="btn">Open the pilot</button><button type="button" class="btn-ghost" data-action="site-mode" data-mode="">Back</button></div></form>`;
+  } else if (kind === 'who') {
+    const d = GATE_DATA || { schools: [], teachers: [] };
+    const schools = d.schools.slice().sort(byName), teachers = d.teachers.slice().sort(byName);
+    const sOpts = schools.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('');
+    const tOpts = schools.map((x) => { const ts = teachers.filter((t) => t.school_id === x.id); return ts.length ? `<optgroup label="${esc(x.name)}">${ts.map((t) => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join('')}</optgroup>` : ''; }).join('');
+    h = `<form class="gate gate-narrow card form" id="whoForm" novalidate><p class="eyebrow">${esc(ED.name)} · unlocked</p><h1>Who is using this device?</h1>
+      <p class="gate-sub">This sets what you see first. You can change it later with "Viewing as".</p>
+      <label class="fld" for="w-role"><span>I am the</span><select id="w-role">${Object.keys(ROLE_LABEL).map((r) => `<option value="${r}">${esc(ROLE_LABEL[r])}</option>`).join('')}</select></label>
+      <label class="fld" for="w-school" id="w-school-f" hidden><span>School</span><select id="w-school">${sOpts}</select></label>
+      <label class="fld" for="w-teacher" id="w-teacher-f" hidden><span>Teacher</span><select id="w-teacher">${tOpts}</select></label>
+      <div class="form-ft"><button type="submit" class="btn">Continue</button></div></form>`;
+  }
+  $('#main').innerHTML = h;
+  const f = $('#u-code');
+  if (f) f.focus();
+}
+function setSiteMode(mode) {
+  siteWrite({ mode });
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* keep the address */ }
+  location.reload();
+}
+function stripPilotHash() {
+  if (/[#&]pilot=/.test(location.hash)) { try { history.replaceState(null, '', location.pathname + location.search + '#' + (UI.view || 'dashboard')); } catch (e) { location.hash = 'dashboard'; } }
+}
+async function decryptPilot(code) {
+  const c = SITE.pilot.cipher;
+  const bytes = (b) => Uint8Array.from(atob(b), (ch) => ch.charCodeAt(0));
+  const norm = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(norm), 'PBKDF2', false, ['deriveKey']);
+  const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', salt: bytes(c.salt), iterations: c.iter, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(c.iv) }, key, bytes(c.data));
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+async function tryUnlock(code) {
+  stripPilotHash();
+  if (!window.crypto || !crypto.subtle) { renderGate('unlock', 'This browser cannot open the pilot from here. Use the https:// pilot link in Chrome, Edge or Safari.'); return; }
+  const btn = document.querySelector('#unlockForm button[type="submit"]');
+  if (btn) { btn.disabled = true; btn.textContent = 'Opening…'; }
+  let d = null;
+  try { d = await decryptPilot(code); } catch (e) { d = null; }
+  if (!validPilot(d)) { renderGate('unlock', 'That code did not open the pilot. Check it and try again.'); return; }
+  GATE_DATA = d;
+  renderGate('who');
+}
+function finishWho() {
+  const role = ($('#w-role') || {}).value || 'division';
+  const school = ($('#w-school') || {}).value || null, teacher = ($('#w-teacher') || {}).value || null;
+  try { localStorage.setItem(ED.storageKey + '.base', JSON.stringify(GATE_DATA)); } catch (e) { STORAGE_OK = false; }
+  S.sample = JSON.parse(JSON.stringify(GATE_DATA));
+  Object.assign(UI, { role, roleSchool: school, roleTeacher: teacher });
+  UI.level = role === 'head' || role === 'coord' ? 'school' : role === 'teacher' ? 'teacher' : 'division';
+  if (UI.level === 'school') UI.school = school;
+  if (UI.level === 'teacher') UI.teacher = teacher;
+  UI.view = role === 'coord' || role === 'teacher' ? 'submit' : 'dashboard';
+  GATE = null; GATE_DATA = null;
+  document.body.removeAttribute('data-gate');
+  pilotSave();
+  setHash(UI.view);
+  startApp();
+}
+function whoToggle() {
+  const r = ($('#w-role') || {}).value;
+  const sf = $('#w-school-f'), tf = $('#w-teacher-f');
+  if (sf) sf.hidden = !(r === 'head' || r === 'coord');
+  if (tf) tf.hidden = r !== 'teacher';
+}
+function pilotRemove() {
+  ['', '.base', '.sent'].forEach((k) => { try { localStorage.removeItem(ED.storageKey + k); } catch (e) { /* storage unavailable */ } });
+  try { localStorage.removeItem(ED.prefKey); } catch (e) { /* storage unavailable */ }
+  setSiteMode('');
+}
+
+/* ================= School results files (pilot without a server) ================= */
+/* Each school saves a file and sends it to the division, which adds the files to its own copy. */
+const PKG_MAX = 5 * 1024 * 1024;
+function pickFiles(accept, multiple, cb) {
+  const i = document.createElement('input');
+  i.type = 'file'; i.accept = accept; i.multiple = !!multiple; i.style.display = 'none';
+  i.addEventListener('change', () => { cb([...(i.files || [])]); i.remove(); });
+  document.body.appendChild(i);
+  i.click();
+}
+function pkgSentAt() { try { return localStorage.getItem(ED.storageKey + '.sent') || ''; } catch (e) { return ''; } }
+function pkgScope(c) {
+  const I = idx();
+  if (c.all) return I.schools.map((x) => x.id);
+  if (c.role === 'teacher') return c.teacher ? [c.teacher.school_id] : [];
+  return c.school ? [c.school.id] : [];
+}
+function pkgBuild(c) {
+  const d = S.sample, ids = pkgScope(c), only = c.role === 'teacher' && c.teacher ? c.teacher.id : null;
+  const inS = (x) => ids.includes(x.school_id);
+  const classes = d.classes.filter((x) => inS(x) && (!only || x.teacher_id === only));
+  const cids = new Set(classes.map((x) => x.id));
+  return {
+    app: 'SCI-TRACK', kind: 'results', edition: ED.id, v: 1, created_at: new Date().toISOString(),
+    from: { role: c.role, label: encodedBy(c), school_id: c.school ? c.school.id : null, teacher_id: c.teacher ? c.teacher.id : null },
+    authoritative: c.all || c.role === 'coord', school_ids: ids,
+    teachers: d.teachers.filter((t) => inS(t) && (!only || t.id === only)), classes, results: d.results.filter((r) => cids.has(r.class_id))
+  };
+}
+function pkgSend() {
+  const c = ctx();
+  if (c.role === 'head') { toast('School heads review results. The science coordinator sends the school file.', 'error'); return; }
+  const p = pkgBuild(c);
+  if (!p.school_ids.length) { toast('Choose your school in "Viewing as" first.', 'error'); return; }
+  const who = c.all ? 'Division' : c.role === 'teacher' && c.teacher ? c.teacher.name.split(',')[0] : (c.school ? shortName(c.school.name) : 'School');
+  const name = `${ED.filePrefix || 'SCI-TRACK_'}${who.replace(/[^A-Za-z0-9ñÑ]+/g, '-')}_${pShort(settings().q)}_${new Date().toISOString().slice(0, 10)}.json`;
+  if (!blobDownload(name, JSON.stringify(p), 'application/json')) { toast('This browser blocked the download.', 'error'); return; }
+  try { localStorage.setItem(ED.storageKey + '.sent', p.created_at); } catch (e) { /* storage unavailable */ }
+  toast(`Saved ${name} with ${plural(p.results.length, 'result')}. Send it to the division by email or Messenger.`);
+  render();
+}
+function pkgMerge(p, c) {
+  const d = S.sample, ids = new Set(p.school_ids || []);
+  const isArr = (k) => Array.isArray(p[k]);
+  if (!isArr('teachers') || !isArr('classes') || !isArr('results') || !ids.size) return 'is incomplete';
+  if (!c.all && !(c.role === 'coord' && c.school && [...ids].every((x) => x === c.school.id))) return c.role === 'coord' ? 'is for another school' : 'needs division staff or the school coordinator to add it';
+  const okId = (x) => x && typeof x.id === 'string' && ID_RE.test(x.id);
+  const teachers = p.teachers.filter((t) => okId(t) && ids.has(t.school_id));
+  const classes = p.classes.filter((x) => okId(x) && ids.has(x.school_id));
+  const cids = new Set(classes.map((x) => x.id));
+  const results = p.results.filter((r) => okId(r) && cids.has(r.class_id));
+  if (p.authoritative && (c.all || (p.from || {}).role === 'coord')) {
+    const drop = new Set(d.classes.filter((x) => ids.has(x.school_id)).map((x) => x.id));
+    d.teachers = d.teachers.filter((t) => !ids.has(t.school_id)).concat(teachers);
+    d.classes = d.classes.filter((x) => !ids.has(x.school_id)).concat(classes);
+    d.results = d.results.filter((r) => !drop.has(r.class_id)).concat(results);
+  } else {
+    const up = (arr, o) => { const i = arr.findIndex((x) => x.id === o.id); if (i >= 0) arr[i] = o; else arr.push(o); };
+    teachers.forEach((t) => up(d.teachers, t));
+    classes.forEach((x) => up(d.classes, x));
+    results.forEach((r) => { const i = d.results.findIndex((x) => x.id === r.id); if (i < 0) d.results.push(r); else if (String(r.encoded_at || '') >= String(d.results[i].encoded_at || '')) d.results[i] = r; });
+  }
+  return null;
+}
+function pkgAdd(files) {
+  const c = ctx();
+  if (!files.length) return;
+  Promise.all(files.map((f) => new Promise((res) => {
+    if (f.size > PKG_MAX) { res({ f, err: 'is too large' }); return; }
+    const r = new FileReader();
+    r.onload = () => { try { res({ f, p: JSON.parse(String(r.result || '')) }); } catch (e) { res({ f, err: 'is not a SCI-TRACK file' }); } };
+    r.onerror = () => res({ f, err: 'could not be read' });
+    r.readAsText(f);
+  }))).then((items) => {
+    const ok = [], bad = [];
+    items.filter((x) => x.p).sort((a, b) => String(a.p.created_at || '').localeCompare(String(b.p.created_at || ''))).forEach((x) => {
+      const p = x.p;
+      if (!p || p.app !== 'SCI-TRACK' || p.kind !== 'results') { bad.push(`${x.f.name} is not a SCI-TRACK results file`); return; }
+      if (p.edition !== ED.id) { bad.push(`${x.f.name} is from a different pilot`); return; }
+      const err = pkgMerge(p, c);
+      if (err) bad.push(`${x.f.name} ${err}`); else ok.push(`${(p.from && p.from.label) || x.f.name} (${plural(p.results.length, 'result')})`);
+    });
+    items.filter((x) => x.err).forEach((x) => bad.push(`${x.f.name} ${x.err}`));
+    if (ok.length) { VERSION++; pilotSave(); }
+    render();
+    if (ok.length) toast(`Added ${plural(ok.length, 'file')}: ${ok.join('; ')}.${bad.length ? ` Skipped: ${bad.join('; ')}.` : ''}`);
+    else toast(`Nothing added. ${bad.join('; ')}.`, 'error');
+  });
+}
+function pkgCard(c) {
+  if (!IS_PILOT || c.role === 'head') return '';
+  if (c.all) return `<section class="card pkg"><div><h2>Add results from schools</h2><p class="help">Choose the files schools sent you. A school's newest file replaces what you have for that school.</p></div><div class="row"><button type="button" class="btn" data-action="pkg-add">Add files</button></div></section>`;
+  const sentAt = pkgSentAt();
+  const since = idx().results.filter((r) => inScope(r, c) && (!sentAt || String(r.encoded_at || '') > sentAt)).length;
+  const who = c.role === 'teacher' ? 'your classes\'' : (c.school ? shortName(c.school.name) + '\'s' : 'your school\'s');
+  const status = sentAt ? ` Last saved ${esc(new Date(sentAt).toLocaleString())}.${since ? ` <b>${plural(since, 'result')} entered since then.</b>` : ' Nothing new since then.'}` : (since ? ` <b>${plural(since, 'result')} not sent yet.</b>` : '');
+  return `<section class="card pkg"><div><h2>Send results to the division</h2><p class="help">Saves a file with ${esc(who)} results. Send it to the division by email or Messenger, and again whenever you add or change results.${status}</p></div><div class="row"><button type="button" class="btn" data-action="pkg-send">Save file to send</button>${c.role === 'coord' ? '<button type="button" class="btn-ghost" data-action="pkg-add">Add files from teachers</button>' : ''}</div></section>`;
 }
 
 /* ================= Data writes ================= */
@@ -1528,9 +1751,13 @@ function renderBanner() {
   let h = '';
   const wrapB = (cls, msg, extra) => `<div class="banner ${cls}"><div class="wrap banner-in"><p>${msg}</p>${extra || ''}</div></div>`;
   if (IS_PILOT) {
+    const c = ctx();
+    const act = c.all ? '<button type="button" class="link-btn" data-action="pkg-add">Add results</button>' : c.role === 'head' ? '' : '<button type="button" class="link-btn" data-action="pkg-send">Send results</button>';
     h = STORAGE_OK
-      ? wrapB('sample', `<strong>${esc(ED.name)}.</strong> Real roster. Results are saved in this browser only, on this device.`, '<a class="link-btn" href="#setup">Back up</a>')
+      ? wrapB('sample', `<strong>${esc(ED.name)}.</strong> Real roster. Saved on this device only.`, `<span class="row">${act}<a class="link-btn" href="#setup">Back up</a></span>`)
       : wrapB('warn', '<strong>Not saved.</strong> This browser is blocking storage, so changes will be lost when the page closes. Download a backup from Setup.', '<a class="link-btn" href="#setup">Back up</a>');
+  } else if (IS_DEMO) {
+    h = wrapB('sample', '<strong>Demo.</strong> A fictional division for presenting. Nothing you change is saved.', SITE.pilot ? '<button type="button" class="link-btn" data-action="site-mode" data-mode="pilot">Open the pilot</button>' : '');
   } else if (S.mode === 'sample') {
     const extra = S.live.db ? '<button type="button" class="link-btn" data-action="mode" data-mode="live">Use live data</button>' : '';
     h = wrapB('sample', '<strong>Sample data.</strong> A fictional division for trying SCI-TRACK. Nothing you change is saved.', extra);
@@ -1634,6 +1861,7 @@ function onClick(e) {
   const el = e.target.closest('[data-action]');
   if (!el || el.disabled) return;
   const a = el.dataset.action;
+  if (GATE || !S.sample) { if (a === 'site-mode') setSiteMode(el.dataset.mode || ''); return; }
   const I = idx();
   switch (a) {
     case 'level': UI.level = el.dataset.level; render(); break;
@@ -1727,6 +1955,12 @@ function onClick(e) {
     case 'rec-import': REC.importOpen = !REC.importOpen; REC.importMsg = ''; render(); if (REC.importOpen) { const f = $('#impText'); if (f) f.focus(); } break;
     case 'export': exportTable(el.dataset.table); break;
     case 'pilot-backup': pilotBackup(); break;
+    case 'site-mode': setSiteMode(el.dataset.mode || ''); break;
+    case 'pilot-remove': PILOT_REMOVE_ASK = true; render(); break;
+    case 'pilot-remove-no': PILOT_REMOVE_ASK = false; render(); break;
+    case 'pilot-remove-yes': pilotRemove(); break;
+    case 'pkg-send': pkgSend(); break;
+    case 'pkg-add': pickFiles('.json,application/json', true, pkgAdd); break;
     case 'pilot-restore': { const f = $('#restoreFile'); if (f) { f.value = ''; f.click(); } break; }
     case 'pilot-reset': PILOT_RESET_ASK = true; render(); break;
     case 'pilot-reset-no': PILOT_RESET_ASK = false; render(); break;
@@ -1846,16 +2080,21 @@ function syncErrSum() {
 function onSubmit(e) {
   const form = e.target;
   e.preventDefault();
-  if (form.id === 'resForm') saveForm();
+  if (form.id === 'unlockForm') tryUnlock(($('#u-code') || {}).value || '');
+  else if (form.id === 'whoForm') finishWho();
+  else if (form.id === 'resForm') saveForm();
   else if (form.id === 'recForm') saveRecord();
   else if (form.id === 'impForm') runImport();
   else if (form.id === 'setForm') saveSettings();
 }
 function bindEvents() {
   document.addEventListener('click', onClick);
-  document.addEventListener('change', (e) => { if (e.target && e.target.id === 'restoreFile') pilotRestore(e.target.files && e.target.files[0]); });
-  document.addEventListener('change', onChange);
-  document.addEventListener('input', onInput);
+  document.addEventListener('change', (e) => {
+    if (e.target && e.target.id === 'restoreFile') pilotRestore(e.target.files && e.target.files[0]);
+    if (e.target && e.target.id === 'w-role') whoToggle();
+  });
+  document.addEventListener('change', (e) => { if (!GATE) onChange(e); });
+  document.addEventListener('input', (e) => { if (!GATE) onInput(e); });
   document.addEventListener('submit', onSubmit);
   document.addEventListener('focusout', () => {
     setTimeout(() => {
@@ -1865,6 +2104,8 @@ function bindEvents() {
     }, 0);
   });
   window.addEventListener('hashchange', () => {
+    if (SITE && SITE.pilot && /[#&]pilot=/.test(location.hash) && !GATE) { if (IS_PILOT && pilotHasData()) stripPilotHash(); else { siteWrite({ mode: 'pilot' }); location.reload(); } return; }
+    if (GATE) return;
     const v = location.hash.slice(1);
     if (VIEWS.includes(v) && v !== UI.view) { UI.view = v; render(); window.scrollTo(0, 0); }
   });
@@ -1891,20 +2132,26 @@ function bindEvents() {
 
 /* ================= Boot ================= */
 function boot() {
-  if (IS_PILOT) {
-    S.sample = pilotLoad();
+  bindEvents();
+  if (SITE && !SITE_MODE) { renderGate('entry'); return; }
+  if (IS_PILOT && !pilotHasData()) { siteWrite({ mode: 'pilot' }); renderGate('unlock'); if (HASH_PILOT) tryUnlock(HASH_PILOT); return; }
+  if (HASH_PILOT) { siteWrite({ mode: 'pilot' }); stripPilotHash(); }
+  S.sample = IS_PILOT ? pilotLoad() : generateSample({ terms: PERIOD.count === 3 });
+  startApp();
+}
+function startApp() {
+  if (IS_PILOT || IS_DEMO) {
     document.title = `SCI-TRACK · ${ED.name}`;
     const tag = document.querySelector('.brand .beta');
-    if (tag) tag.textContent = ED.tag || 'Pilot';
+    if (tag) tag.textContent = ED.tag || (IS_PILOT ? 'Pilot' : 'Demo');
     const foot = document.querySelector('.foot .wrap');
     if (foot && ED.footer) foot.textContent = ED.footer;
-  } else S.sample = generateSample();
+  }
   const h = location.hash.slice(1);
   if (VIEWS.includes(h)) UI.view = h;
-  bindEvents();
   render();
   getDownloads();
-  if (!IS_PILOT) connectLive();
+  if (!IS_PILOT && !SITE) connectLive();
 }
 boot();
 })();

@@ -1,6 +1,6 @@
 # SCI-TRACK
 
-A beta for tracking quarterly science results across a school division: each section's mean percentage score (MPS) and least mastered competencies, with dashboards at division, school, grade and teacher level.
+A beta for tracking science results each term across a school division: each section's mean percentage score (MPS) and least mastered competencies, with dashboards at division, school, grade and teacher level.
 
 This is a prototype for planning and small pilots. It is not an official DepEd system.
 
@@ -39,6 +39,23 @@ Results are stored per section, never per learner, so no learner personal data i
 - **LMC**: least mastered competencies for each result: Competency, Percent_Correct
 
 Group MPS is pooled: total correct answers divided by total possible answers across every learner who took the test. Descriptors follow DepEd's seven mastery levels (96–100 Mastered down to 0–4 Absolutely No Mastery).
+
+## Website (GitHub Pages)
+
+`docs/index.html` is the website, published with GitHub Pages from the `docs/` folder of `main`.
+
+- **Demo:** a fictional division with a full year of results, for presenting. Nothing is saved.
+- **Baybay Pilot:** the real SDO Baybay City roster, encrypted in the page (AES-GCM, key derived from the pilot code with PBKDF2, 600,000 rounds). It opens with the pilot code, or a link ending in `#pilot=CODE`; the code never reaches the server.
+- There is no server. Each device saves its own copy. A school coordinator clicks **Save file to send** and sends the file to the division; the EPS clicks **Add results from schools**. A school's newest file replaces what the division has for that school.
+
+Rebuild after changing the roster or the code:
+
+```
+python3 tools/make_pilot_data.py private/SCI-TRACK_Baybay_roster_clean.xlsx private/baybay_pilot.js
+python3 build.py
+```
+
+The pilot code lives in `private/pilot_code.txt`, which git ignores. To change it, delete that file and rebuild; a new code is made and the old links stop working.
 
 ## Division pilot builds
 

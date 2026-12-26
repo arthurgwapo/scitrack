@@ -49,7 +49,8 @@ var SCI_HARD = {
   '10-4': 'Gas laws'
 };
 
-function generateSample() {
+function generateSample(opts) {
+  var terms = !!(opts && opts.terms);
   var seed = 20261118;
   function rnd() {
     seed |= 0; seed = (seed + 0x6D2B79F5) | 0;
@@ -124,11 +125,17 @@ function generateSample() {
 
   function dateFor(sy, q) {
     var y = parseInt(sy.slice(0, 4), 10);
-    var m = { 1: [y, 8, 10, 28], 2: [y, 11, 3, 17], 3: [y + 1, 2, 2, 20], 4: [y + 1, 4, 6, 24] }[q];
+    var m = terms
+      ? { 1: [y, 9, 16, 30], 2: [y, 12, 3, 9], 3: [y + 1, 3, 24, 31] }[q]
+      : { 1: [y, 8, 10, 28], 2: [y, 11, 3, 17], 3: [y + 1, 2, 2, 20], 4: [y + 1, 4, 6, 24] }[q];
     return m[0] + '-' + pad(m[1]) + '-' + pad(ri(m[2], m[3])) + 'T0' + ri(1, 8) + ':' + pad(ri(0, 59)) + ':00.000Z';
   }
 
-  var periods = [['2025-2026', 1], ['2025-2026', 2], ['2025-2026', 3], ['2025-2026', 4], ['2026-2027', 1], ['2026-2027', 2]];
+  var periods = terms
+    ? [['2025-2026', 1], ['2025-2026', 2], ['2025-2026', 3], ['2026-2027', 1], ['2026-2027', 2]]
+    : [['2025-2026', 1], ['2025-2026', 2], ['2025-2026', 3], ['2025-2026', 4], ['2026-2027', 1], ['2026-2027', 2]];
+  /* Competency lists are written per quarter; with terms, term 2 draws from quarters 2 and 3. */
+  var TERM_Q = { 1: [1], 2: [2, 3], 3: [4] };
   var lateSchools = { S04: 0.45, S06: 0.35 };
   var results = [];
   periods.forEach(function (p, ti) {
@@ -144,8 +151,10 @@ function generateSample() {
       var takers = c.learners - ri(0, 4);
       var mean = Math.round(m / 100 * items * 100) / 100;
       var realM = mean / items * 100;
-      var comps = (SCI_COMPETENCIES[c.grade] || {})[q] || [];
-      var hard = SCI_HARD[c.grade + '-' + q];
+      var qs = terms ? TERM_Q[q] : [q];
+      var comps = [];
+      qs.forEach(function (qq) { comps = comps.concat((SCI_COMPETENCIES[c.grade] || {})[qq] || []); });
+      var hard = SCI_HARD[c.grade + '-' + qs[0]];
       var chosen = [];
       if (hard && rnd() < 0.62) chosen.push(hard);
       var others = comps.filter(function (x) { return x !== hard; });
@@ -160,7 +169,7 @@ function generateSample() {
         return { competency: comp, pct: Math.max(8, Math.round(realM - drop)) };
       }).sort(function (a, b) { return a.pct - b.pct; });
       results.push({
-        id: 'R_' + c.id + '_' + sy + '_Q' + q,
+        id: 'R_' + c.id + '_' + sy + '_' + (terms ? 'T' : 'Q') + q,
         class_id: c.id, sy: sy, quarter: q, items: items, takers: takers, mean: mean, lmc: lmc,
         encoded_by: rnd() < 0.5 ? 'Teacher' : 'Science Coordinator',
         encoded_at: dateFor(sy, q)

@@ -254,6 +254,28 @@ main.wrap { padding-block: 20px 32px; min-height: 60vh; }
 .c1 { background: var(--series-1); } .c2 { background: var(--series-2); } .c3 { background: var(--series-3); } .c4 { background: var(--series-4); }
 .c5 { background: var(--series-5); } .c6 { background: var(--series-6); } .c7 { background: var(--series-7); } .c8 { background: var(--series-8); }
 .c0 { background: var(--muted); } .seg-p.c0 { color: var(--surface); }
+/* Website start page and pilot unlock */
+body[data-gate] #nav, body[data-gate] #preview, body[data-gate] #banner { display: none; }
+.gate { max-width: 780px; margin: 40px auto 24px; }
+.gate h1 { font: 700 30px/1.15 var(--font-display); margin: 4px 0 10px; letter-spacing: -0.01em; }
+.gate-sub { color: var(--ink-2); font-size: 15px; line-height: 1.5; margin: 0 0 22px; max-width: 62ch; }
+.gate-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+.gate-card { text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px; cursor: pointer; display: flex; flex-direction: column; gap: 6px; font: inherit; color: var(--ink); transition: border-color 0.15s, box-shadow 0.15s, transform 0.15s; }
+.gate-card:hover, .gate-card:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); outline: none; }
+.gate-card:active { transform: translateY(1px); }
+.gate-card b { font: 600 18px/1.25 var(--font-display); }
+.gate-card span { color: var(--muted); font-size: 14px; line-height: 1.45; }
+.gate-card .gate-k { font: 600 11px/1 var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
+.gate-foot { color: var(--muted); font-size: 12.5px; margin-top: 18px; }
+.gate-narrow { max-width: 480px; }
+.gate-narrow h1 { font-size: 24px; }
+#u-code { font-family: var(--font-mono); letter-spacing: 0.06em; text-transform: uppercase; }
+/* Send and add results files */
+.pkg { display: flex; justify-content: space-between; align-items: center; gap: 12px 24px; flex-wrap: wrap; margin-bottom: 16px; border-left: 3px solid var(--accent); }
+.pkg > div:first-child { flex: 1 1 320px; }
+.pkg h2 { font: 600 16px/1.25 var(--font-display); margin: 0 0 4px; }
+.start-panel .row { margin-top: 4px; }
+.banner-in .row { gap: 14px; }
 .ccmp { background: var(--compare); }
 .seg { display: flex; gap: 2px; height: 28px; width: 100%; }
 .seg-p { display: flex; align-items: center; padding: 0 6px; border-radius: 4px; font-size: 12px; font-weight: 600; color: #ffffff; white-space: nowrap; min-width: 3px; }

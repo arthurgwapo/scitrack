@@ -56,7 +56,7 @@ edition = {
         f'Built for SDO Baybay City from the division\'s JHS science teacher roster: {len(teachers)} teachers in {len(schools)} schools. Correct names, positions and schools in Records.',
         f'Each of the {n_scope} teachers who handle Grade 3–10 Science starts with one class per grade, named "{PLACEHOLDER}". Rename or split them in Records when schools send their section lists. The other {len(teachers) - n_scope} teachers handle senior high or other subjects only, so they have no classes.',
         'Reporting periods are terms. DepEd\'s calendar for SY 2026–2027 has three (DO 009, s. 2026).',
-        'Results are saved in this browser only, on this device. Download a backup after each session.',
+        'Results are saved on each device. Each school saves a results file and sends it to the division, which adds the files in Submissions. Download a backup after each session.',
         '"Preview as" shows what each role would see. It is not a login.',
         'Least mastered competencies are typed in. Suggestions come only from what has already been entered for the same grade. Load the division\'s official competency list before collecting real results.',
         'The 75% target is a placeholder. Set the division\'s target in Setup.',
@@ -64,8 +64,10 @@ edition = {
         'This is a prototype for the pilot. It is not an official DepEd system.',
     ],
 }
-data = {'schools': schools, 'teachers': teachers, 'classes': classes, 'results': [], 'settings': {'target': 75, 'sy': SY, 'q': 1}}
+data = {'schools': schools, 'teachers': teachers, 'classes': classes, 'results': [], 'settings': {'target': 75, 'sy': SY, 'q': 2}}
 js = f'const SCI_EDITION = {json.dumps(edition, ensure_ascii=False)};\nconst SCI_PILOT_DATA = {json.dumps(data, ensure_ascii=False)};\n'
 assert '</script' not in js.lower()
 open(OUT, 'w', encoding='utf-8').write(js)
+# The website build encrypts this copy with the pilot code.
+json.dump({'edition': edition, 'data': data}, open(OUT.rsplit('.', 1)[0] + '.json', 'w', encoding='utf-8'), ensure_ascii=False)
 print(f'{len(schools)} schools, {len(teachers)} teachers, {len(classes)} classes ({n_scope} teachers with classes) -> {OUT}')
